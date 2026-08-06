@@ -55,6 +55,8 @@ A modern web interface for [DBA Dash](https://dbadash.com), the open-source SQL 
 
 Built with React frontend and .NET API backend, connecting directly to the DBA Dash repository database.
 
+[View on GitHub →](https://github.com/BenediktSchackenberg/dbadashwebview) · [Download v0.2.4 →](https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4) · [Read the latest engineering notes →](/2026/08/06/dba-dash-webview-ldap-iis-fixes.html)
+
 </div>
 
 ---
