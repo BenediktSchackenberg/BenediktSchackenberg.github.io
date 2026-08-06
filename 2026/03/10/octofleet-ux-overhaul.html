@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Rethinking Octofleet's UX: From Feature Dump to Workflow-Driven Design 🎨 — Benedikt Schackenberg</title>
+  <meta name="description" content="How we restructured 500+ endpoints worth of UI into something humans actually enjoy using">
+  <link rel="canonical" href="https://schackenberg.com/2026/03/10/octofleet-ux-overhaul.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Rethinking Octofleet's UX: From Feature Dump to Workflow-Driven Design 🎨</h1>
+  <p class="subtitle">How we restructured 500+ endpoints worth of UI into something humans actually enjoy using</p>
+  <div class="meta">
+    <time>March 10, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">octofleet</span><span class="tag">ux</span><span class="tag">frontend</span><span class="tag">design</span><span class="tag">navigation</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>When your endpoint management platform hits 500+ API endpoints, 30 backend routers, and a sidebar that scrolls off-screen — you have a navigation problem. This is the story of how we tore apart Octofleet’s entire information architecture and rebuilt it around the way sysadmins actually work.</p>
+
+<h2 id="the-problem">The Problem</h2>
+
+<p>Here’s what happened organically over the past few months: we kept shipping features. Security monitoring, patch orchestration, compliance baselines, vulnerability tracking, remediation engines, a query engine, content lifecycle management, software metering. Every new epic got its own sidebar entry. The sidebar grew. And grew. And eventually it looked like a phone book.</p>
+
+<p>The real issue wasn’t the feature count — it was that navigation was organized by <em>feature category</em>, not by <em>workflow</em>. A sysadmin who wants to check if their fleet is patched and compliant had to jump between 4 different sidebar groups. That’s not usable, that’s a scavenger hunt.</p>
+
+<h2 id="the-new-information-architecture">The New Information Architecture</h2>
+
+<p>We restructured the entire navigation around six task-oriented groups:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Group</th>
+      <th>Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Fleet</strong></td>
+      <td>Everything about your devices — nodes, groups, hardware inventory, discovered systems</td>
+    </tr>
+    <tr>
+      <td><strong>Deploy</strong></td>
+      <td>Software lifecycle — packages, repositories, deployments, jobs, software comparison, metering</td>
+    </tr>
+    <tr>
+      <td><strong>Secure</strong></td>
+      <td>The full security stack — findings, events, monitoring profiles, behavior rules, policies, vulns, remediation, compliance, posture, file audit, evidence, retention</td>
+    </tr>
+    <tr>
+      <td><strong>Operate</strong></td>
+      <td>Day-to-day ops — patches, performance, alerts, event logs, reports, query engine</td>
+    </tr>
+    <tr>
+      <td><strong>Provision</strong></td>
+      <td>Infrastructure — PXE provisioning, content lifecycle, SQL management, service orchestration</td>
+    </tr>
+    <tr>
+      <td><strong>Admin</strong></td>
+      <td>System management — users, audit, API keys, agent monitoring, settings</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The labels are verbs, not nouns. “Fleet” instead of “Devices”. “Deploy” instead of “Software”. “Secure” instead of “Security Center”. It sounds minor, but it changes how your brain maps the navigation. You think “I need to secure something” → click Secure. Done.</p>
+
+<p><img src="/assets/img/e40/dashboard.png" alt="The new sidebar with task-oriented groups" />
+<em>The redesigned dashboard with the new sidebar navigation. Notice the task-oriented group labels and the role-based greeting.</em></p>
+
+<h2 id="role-based-dashboards">Role-Based Dashboards</h2>
+
+<p>Not every user needs the same dashboard. An admin cares about system health, storage, and pending approvals. An operator cares about failed jobs and offline nodes. An auditor cares about compliance posture and the audit log.</p>
+
+<p>We built a role-detection layer that wraps the dashboard content:</p>
+
+<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="o">&lt;</span><span class="nx">RoleDashboard</span> <span class="nx">role</span><span class="o">=</span><span class="p">{</span><span class="nx">getRole</span><span class="p">()}</span><span class="o">&gt;</span>
+  <span class="p">{</span><span class="cm">/* admin sees the full bento grid */</span><span class="p">}</span>
+  <span class="p">{</span><span class="cm">/* operator sees focused ops view */</span><span class="p">}</span>
+  <span class="p">{</span><span class="cm">/* auditor sees compliance summary */</span><span class="p">}</span>
+<span class="o">&lt;</span><span class="sr">/RoleDashboard</span><span class="err">&gt;
+</span></code></pre></div></div>
+
+<p>Each role gets a tailored view with relevant stat cards, quick actions, and activity feeds. There’s a “Switch View” dropdown in the role banner for users who want to peek at other perspectives — because sometimes an admin wants the operator’s focused view when they’re in firefighting mode.</p>
+
+<p>The implementation uses a <code class="language-plaintext highlighter-rouge">DashboardWidgets</code> module with four reusable primitives:</p>
+
+<ul>
+  <li><strong>StatCard</strong> — Icon + label + value + trend indicator (up/down/neutral with color coding)</li>
+  <li><strong>QuickActionCard</strong> — Clickable action card for common workflows</li>
+  <li><strong>ActivityFeed</strong> — Timestamped list with icons, links, and relative time formatting</li>
+  <li><strong>ComplianceGauge</strong> — Bar-style progress indicator with threshold-based color coding</li>
+</ul>
+
+<p>These compose into role-specific layouts without duplicating any presentation logic.</p>
+
+<h2 id="live-navigation-badges">Live Navigation Badges</h2>
+
+<p>Static sidebars are blind sidebars. You shouldn’t have to click into the Security section to discover you have 33 critical findings. The information should come to you.</p>
+
+<p>We added a <code class="language-plaintext highlighter-rouge">useNavBadges</code> hook that polls five API endpoints every 60 seconds:</p>
+
+<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">export</span> <span class="kd">function</span> <span class="nx">useNavBadges</span><span class="p">():</span> <span class="nx">NavBadges</span> <span class="p">{</span>
+  <span class="c1">// Polls: findings, vulnerability summary, failed jobs, alerts</span>
+  <span class="c1">// Returns counts, gracefully handles 404/500 (returns 0)</span>
+  <span class="c1">// Cleanup on unmount, no memory leaks</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>The sidebar now shows small badge pills next to group headers and individual items. Red pills for critical items (security findings), amber for warnings (unpatched devices). The badges only render when count &gt; 0 and disappear when the sidebar is collapsed — because cramming a number into a 48px collapsed bar is not helpful, it’s noise.</p>
+
+<p><img src="/assets/img/e40/security.png" alt="Security Center with live event data" />
+<em>The Security &amp; Compliance overview showing 397,644 normalized events in the last 24 hours across 7 nodes. The sidebar shows the expanded Secure group with all sub-pages.</em></p>
+
+<h2 id="enhanced-command-palette">Enhanced Command Palette</h2>
+
+<p><code class="language-plaintext highlighter-rouge">Ctrl+K</code> already opened a command palette with three modes: jump (default), actions (<code class="language-plaintext highlighter-rouge">&gt;</code>), and knowledge (<code class="language-plaintext highlighter-rouge">?</code>). We extended it significantly:</p>
+
+<p><strong>New action commands:</strong></p>
+<ul>
+  <li>Open Remote Shell</li>
+  <li>Create Configuration Baseline</li>
+  <li>Create Patch Ring</li>
+  <li>Export Compliance Report</li>
+  <li>Trigger Remediation</li>
+  <li>Review Pending Approvals</li>
+</ul>
+
+<p><strong>Pinned quick-access items</strong> in knowledge mode:</p>
+<ul>
+  <li>Critical Nodes (nodes with findings or offline)</li>
+  <li>Failed Jobs</li>
+  <li>Unpatched Devices</li>
+  <li>Recent Alerts (24h)</li>
+</ul>
+
+<p>The palette searches across all navigation targets, registered nodes (with live status indicators), action commands, favorites, and recently opened pages. It’s essentially a keyboard-driven control center for the entire platform.</p>
+
+<h2 id="empty-states-that-actually-help">Empty States That Actually Help</h2>
+
+<p>Nothing is worse than landing on an empty page with zero guidance. Our <code class="language-plaintext highlighter-rouge">EmptyState</code> component got a complete overhaul — from a sad 14-line “nothing here” message to a full onboarding system:</p>
+
+<p><strong>Context-specific empty states</strong> via <code class="language-plaintext highlighter-rouge">GuidedEmptyState</code>:</p>
+<ul>
+  <li>Empty nodes page → “Connect your first device using the agent installer” with a direct link to the onboarding config</li>
+  <li>Empty jobs page → Explains that jobs are created through deployments, scripts, and remediation</li>
+  <li>Empty patches page → “Create your first patch ring to start managing Windows updates”</li>
+</ul>
+
+<p><strong>First-run checklist</strong> via <code class="language-plaintext highlighter-rouge">FirstRunChecklist</code>:</p>
+<ol>
+  <li>✅ Create admin account (auto-checked — they’re logged in)</li>
+  <li>Connect your first device → <code class="language-plaintext highlighter-rouge">/nodes</code></li>
+  <li>Create device groups → <code class="language-plaintext highlighter-rouge">/groups</code></li>
+  <li>Set up patch rings → <code class="language-plaintext highlighter-rouge">/patches</code></li>
+  <li>Enable security monitoring → <code class="language-plaintext highlighter-rouge">/security/profiles</code></li>
+  <li>Configure alerting → <code class="language-plaintext highlighter-rouge">/alerts</code></li>
+</ol>
+
+<p>Each step checks completion via API calls. The checklist persists dismissal in localStorage and won’t bother you once you’ve set everything up.</p>
+
+<h2 id="saved-views--bulk-workflows">Saved Views &amp; Bulk Workflows</h2>
+
+<p>Every list page in Octofleet now supports saved views. Filter your nodes by OS, sort by last seen, select specific columns — then save that configuration as “Windows Servers (Offline)” and load it with one click next time.</p>
+
+<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kd">const</span> <span class="p">{</span> <span class="nx">views</span><span class="p">,</span> <span class="nx">currentView</span><span class="p">,</span> <span class="nx">saveView</span><span class="p">,</span> <span class="nx">deleteView</span> <span class="p">}</span> <span class="o">=</span> <span class="nx">useSavedViews</span><span class="p">(</span><span class="dl">"</span><span class="s2">nodes</span><span class="dl">"</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>The <code class="language-plaintext highlighter-rouge">SavedViewBar</code> renders as a horizontal pill bar above list content. Views are stored in localStorage per page. You can set a default view that auto-loads when you visit the page.</p>
+
+<p>For bulk operations, we built <code class="language-plaintext highlighter-rouge">BulkActionBar</code> — a floating bottom bar that slides up when you select multiple items in any list. Select 15 nodes, hit “Move to Group” or “Create Job” or “Remove” without navigating away. The <code class="language-plaintext highlighter-rouge">useBulkSelection</code> hook manages a <code class="language-plaintext highlighter-rouge">Set&lt;string&gt;</code> of selected IDs with toggle, selectAll, and clearAll operations.</p>
+
+<h2 id="feedback--transparency">Feedback &amp; Transparency</h2>
+
+<p>Every destructive action now gets an undo window. Delete a patch ring? A toast appears with “Undo” for 5 seconds. The <code class="language-plaintext highlighter-rouge">ActionToast</code> system wraps Sonner with undo callback support:</p>
+
+<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">showActionToast</span><span class="p">(</span><span class="dl">"</span><span class="s2">Ring deleted</span><span class="dl">"</span><span class="p">,</span> <span class="p">{</span>
+  <span class="na">type</span><span class="p">:</span> <span class="dl">"</span><span class="s2">success</span><span class="dl">"</span><span class="p">,</span>
+  <span class="na">undoFn</span><span class="p">:</span> <span class="p">()</span> <span class="o">=&gt;</span> <span class="nx">restoreRing</span><span class="p">(</span><span class="nx">ringId</span><span class="p">),</span>
+  <span class="na">undoTimeoutMs</span><span class="p">:</span> <span class="mi">5000</span>
+<span class="p">});</span>
+</code></pre></div></div>
+
+<p>Disabled buttons now explain <em>why</em> they’re disabled. The <code class="language-plaintext highlighter-rouge">PermissionHint</code> component shows a lock icon with “Requires admin permission” instead of leaving users guessing. It uses the existing RBAC system (<code class="language-plaintext highlighter-rouge">getRole()</code>, <code class="language-plaintext highlighter-rouge">hasPermission()</code>) to generate contextual explanations.</p>
+
+<p>The <code class="language-plaintext highlighter-rouge">useActionFeedback</code> hook wraps async operations with status tracking (idle → running → success → failed), auto-generates toast notifications, and handles error display — all without the page component needing to manage loading states manually.</p>
+
+<h2 id="under-the-hood-the-fleet-at-scale">Under the Hood: The Fleet at Scale</h2>
+
+<p>Here’s what the Octofleet test fleet looks like right now:</p>
+
+<p><img src="/assets/img/e40/nodes.png" alt="Fleet view showing 7 nodes" />
+<em>7 nodes reporting in: 5 Windows Server 2025, 1 Windows 11, 1 Linux. All running Agent v0.7.0. The grid view with live status indicators.</em></p>
+
+<p><img src="/assets/img/e40/patches.png" alt="Patch Management" />
+<em>24 patches in the catalog, 80 pending approval, ring-based deployment strategy with approve/exclude actions per KB.</em></p>
+
+<p>The security monitoring stack is processing serious volume — 397k+ normalized events and nearly 10k file audit events in a 24-hour window across 7 nodes. That’s network connections, process lifecycle, service changes, logon events, and registry modifications all flowing through the agent sensor pipeline into TimescaleDB with automatic hourly rollup aggregation.</p>
+
+<h2 id="technical-details">Technical Details</h2>
+
+<p>The frontend is Next.js 16 with TypeScript (strict mode, zero build errors), Tailwind CSS with a zinc-900 dark theme, shadcn/ui components, and Recharts for data visualization. The sidebar uses a two-tier layout: collapsed mode shows only group icons (48px), expanded mode shows the full hierarchy with sub-items.</p>
+
+<p>All API calls go through a centralized <code class="language-plaintext highlighter-rouge">apiClient</code> — no raw <code class="language-plaintext highlighter-rouge">fetch()</code> anywhere in the codebase. Auth tokens are injected automatically. Error handling produces user-friendly toast notifications. The hook layer (<code class="language-plaintext highlighter-rouge">useNavBadges</code>, <code class="language-plaintext highlighter-rouge">useSavedViews</code>, <code class="language-plaintext highlighter-rouge">useBulkSelection</code>, <code class="language-plaintext highlighter-rouge">useFavorites</code>, <code class="language-plaintext highlighter-rouge">useRecentlyOpened</code>) keeps component logic clean and reusable.</p>
+
+<p>Backend sits at 509 endpoints across 30 router modules in FastAPI, backed by PostgreSQL 16 with TimescaleDB for time-series event data. The .NET 8 agent runs 8 security sensors (process, network, registry, logon, service, file audit, health, patch scanner) and reports on a configurable interval.</p>
+
+<h2 id="whats-next">What’s Next</h2>
+
+<p>The UX overhaul was the last piece before we start tackling the remaining enterprise features:</p>
+<ul>
+  <li><strong>E35</strong>: Enterprise Reporting Suite — scheduled PDF/CSV reports with custom templates</li>
+  <li><strong>E36</strong>: RBAC Delegation — granular permission delegation and scope-based access</li>
+  <li><strong>E32</strong>: Smart Proxy — edge proxy for remote/disconnected site management</li>
+  <li><strong>E37</strong>: Cloud Attach — Azure/Intune co-management bridge</li>
+</ul>
+
+<p>The foundation is solid. 509 endpoints. 30 routers. 41 E2E tests. Dark mode everywhere. A sidebar that doesn’t need scrolling anymore. Time to build on top of it.</p>
+
+<hr />
+
+<p><em>Octofleet is open source at <a href="https://github.com/BenediktSchackenberg/octofleet">github.com/BenediktSchackenberg/octofleet</a>. Star it if you’re into endpoint management that doesn’t cost a kidney. 🐙</em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

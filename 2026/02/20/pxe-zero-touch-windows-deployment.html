@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Zero-Touch Windows Deployment Without WDS: PXE, iPXE, and Samba Deep Dive — Benedikt Schackenberg</title>
+  <meta name="description" content="Software Engineer · Database Architect · Building tools that make IT operations easier.">
+  <link rel="canonical" href="https://schackenberg.com/2026/02/20/pxe-zero-touch-windows-deployment.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Zero-Touch Windows Deployment Without WDS: PXE, iPXE, and Samba Deep Dive</h1>
+  
+  <div class="meta">
+    <time>February 20, 2026</time>
+    
+    
+      <br>
+      <span class="tag">octofleet</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <h1 id="zero-touch-windows-deployment-without-wds">Zero-Touch Windows Deployment Without WDS</h1>
+
+<p><em>A journey through PXE boot, VirtIO drivers, SMB quirks, and the joy of watching Windows install itself at 3 AM.</em></p>
+
+<p><img src="/assets/images/pxe-ipxe-boot.png" alt="PXE Boot in Action" />
+<em>iPXE loading on a KVM virtual machine via Unraid</em></p>
+
+<hr />
+
+<h2 id="the-problem-we-solved">The Problem We Solved</h2>
+
+<p>Enterprise IT uses WDS (Windows Deployment Services) or SCCM for OS deployments. But these come with baggage:</p>
+
+<ul>
+  <li>🏢 <strong>WDS requires a Windows Server</strong> — licensing, maintenance, another VM to babysit</li>
+  <li>💰 <strong>SCCM is expensive</strong> — and complex enough to need its own admin</li>
+  <li>🏠 <strong>Overkill for homelabs</strong> — you just want to spin up VMs, not manage infrastructure</li>
+</ul>
+
+<p><strong>Our goal:</strong> Deploy Windows Server 2025 on KVM/QEMU VMs with zero human interaction. Click a button → wait 10 minutes → RDP into a fresh server.</p>
+
+<p>Spoiler: We did it. Here’s how.</p>
+
+<hr />
+
+<h2 id="architecture-overview">Architecture Overview</h2>
+
+<p><img src="/assets/images/pxe-tentacle-network.svg" alt="Tentacle Network Architecture" />
+<em>Multi-VLAN deployment with Tentacle relay services</em></p>
+
+<p>The secret sauce? <strong>Tentacles</strong> — lightweight relay services that handle PXE in each network segment. No VLAN trunk magic, no broadcast flooding, just one tentacle per network.</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌─────────────────────────────────────────────────────────────────────────┐
+│                     PXE BOOT INFRASTRUCTURE                             │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│                        ┌─────────────────────┐                          │
+│                        │   Octofleet API     │                          │
+│                        │   (Control Plane)   │                          │
+│                        └──────────┬──────────┘                          │
+│                                   │                                     │
+│         ┌─────────────────────────┼─────────────────────────┐          │
+│         │                         │                         │          │
+│         ▼                         ▼                         ▼          │
+│  ┌─────────────┐          ┌─────────────┐          ┌─────────────┐    │
+│  │ 🐙 Tentacle │          │ 🐙 Tentacle │          │ 🐙 Tentacle │    │
+│  │ Production  │          │     DMZ     │          │  Database   │    │
+│  │ VLAN 100    │          │  VLAN 200   │          │  VLAN 300   │    │
+│  ├─────────────┤          ├─────────────┤          ├─────────────┤    │
+│  │ • ProxyDHCP │          │ • ProxyDHCP │          │ • ProxyDHCP │    │
+│  │ • TFTP      │          │ • TFTP      │          │ • TFTP      │    │
+│  │ • Samba     │          │ • Samba     │          │ • Samba     │    │
+│  └──────┬──────┘          └──────┬──────┘          └──────┬──────┘    │
+│         │                        │                        │            │
+│    ┌────┴────┐              ┌────┴────┐              ┌────┴────┐      │
+│    │ 🖥️ 🖥️ 🖥️ │              │   🖥️    │              │         │      │
+│    │ VMs     │              │   VM    │              │ (idle)  │      │
+│    └─────────┘              └─────────┘              └─────────┘      │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+</code></pre></div></div>
+
+<hr />
+
+<h2 id="the-boot-sequence">The Boot Sequence</h2>
+
+<p>When a VM powers on with PXE boot enabled, magic happens:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌──────────────────────────────────────────────────────────────────────────┐
+│                         BOOT TIMELINE                                    │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│  ●━━━━━●━━━━━●━━━━━●━━━━━●━━━━━●━━━━━●━━━━━●━━━━━●━━━━━●                │
+│  │     │     │     │     │     │     │     │     │     │                │
+│  PXE   DHCP  iPXE  HTTP  WinPE SMB   Disk  DISM  Boot  Agent            │
+│  ROM   Offer Load  Chain Load  Mount Part  Apply loader Online          │
+│                                                                          │
+│  0s    1s    3s    5s    30s   60s   90s   5min  8min  10min            │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+</code></pre></div></div>
+
+<h3 id="step-1-proxydhcp-dnsmasq">Step 1: ProxyDHCP (dnsmasq)</h3>
+
+<p>The VM’s BIOS/UEFI sends a DHCP request. Our existing DHCP server provides an IP, but dnsmasq jumps in with <em>extra information</em>:</p>
+
+<div class="language-ini highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># /etc/dnsmasq.conf
+</span><span class="py">port</span><span class="p">=</span><span class="s">0                          # No DNS (we have another server)</span>
+<span class="py">dhcp-range</span><span class="p">=</span><span class="s">192.168.0.0,proxy    # ProxyDHCP mode - augment, don't replace</span>
+<span class="py">dhcp-boot</span><span class="p">=</span><span class="s">tag:efi64,ipxe.efi    # "Hey, boot this file!"</span>
+<span class="py">pxe-service</span><span class="p">=</span><span class="s">tag:efi64,x86-64_EFI,"iPXE",ipxe.efi</span>
+<span class="err">enable-tftp</span>
+<span class="py">tftp-root</span><span class="p">=</span><span class="s">/tftpboot</span>
+</code></pre></div></div>
+
+<p>ProxyDHCP is the unsung hero. It coexists with your production DHCP server, adding PXE boot instructions without touching IP allocation.</p>
+
+<h3 id="step-2-ipxe-chain-loading">Step 2: iPXE Chain Loading</h3>
+
+<p>The BIOS loads <code class="language-plaintext highlighter-rouge">ipxe.efi</code> via TFTP, which then fetches a script via HTTP:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c">#!ipxe</span>
+<span class="c"># boot.ipxe - Main entry point</span>
+
+<span class="nb">echo</span> ╔═══════════════════════════════════════════════════════════╗
+<span class="nb">echo</span> ║          🐙 OCTOFLEET ZERO-TOUCH DEPLOYMENT 🐙           ║
+<span class="nb">echo</span> ╚═══════════════════════════════════════════════════════════╝
+
+<span class="c"># Try MAC-specific script first</span>
+chain <span class="nt">--autofree</span> http://192.168.0.5:9080/boot/<span class="k">${</span><span class="nv">mac</span>:hexhyp<span class="k">}</span>.ipxe <span class="o">||</span> goto menu
+
+:menu
+<span class="c"># Fallback to interactive menu or local boot</span>
+<span class="nb">echo </span>No deployment job <span class="k">for </span>this MAC address.
+<span class="nb">exit</span>
+</code></pre></div></div>
+
+<p>The <code class="language-plaintext highlighter-rouge">${mac:hexhyp}</code> variable expands to the MAC address with hyphens (e.g., <code class="language-plaintext highlighter-rouge">52-54-00-65-d5-42</code>), allowing per-machine customization.</p>
+
+<h3 id="step-3-mac-specific-scripts">Step 3: MAC-Specific Scripts</h3>
+
+<p>Each machine gets its own boot script:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># /boot/52-54-00-65-d5-42.ipxe</span>
+<span class="c">#!ipxe</span>
+kernel http://192.168.0.5:9080/images/winpe/wimboot
+initrd http://192.168.0.5:9080/images/winpe/boot.wim
+boot
+</code></pre></div></div>
+
+<p>This loads WinPE (Windows Preinstallation Environment) — a minimal Windows that runs entirely in RAM.</p>
+
+<hr />
+
+<h2 id="the-challenges-and-how-we-beat-them">The Challenges (And How We Beat Them)</h2>
+
+<h3 id="-challenge-1-virtio-disk-not-detected">🔴 Challenge 1: VirtIO Disk Not Detected</h3>
+
+<p><strong>Symptom:</strong> WinPE boots, but <code class="language-plaintext highlighter-rouge">diskpart</code> shows no disks.</p>
+
+<p><strong>Root Cause:</strong> KVM uses VirtIO for disk I/O, but WinPE doesn’t include VirtIO drivers.</p>
+
+<p><img src="/assets/images/pxe-virtio-driver.png" alt="VirtIO Driver Selection" />
+<em>Loading the Red Hat VirtIO SCSI driver in Windows Setup</em></p>
+
+<p><strong>Solution:</strong> Embed drivers in <code class="language-plaintext highlighter-rouge">boot.wim</code>:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># On Linux with wimtools</span>
+<span class="nb">mkdir</span> /tmp/winpe
+wimmountrw boot.wim 1 /tmp/winpe
+
+<span class="c"># Copy VirtIO SCSI driver (NOT viostor!)</span>
+<span class="nb">cp</span> /mnt/virtio/amd64/2k25/vioscsi.<span class="k">*</span> /tmp/winpe/Windows/System32/drivers/
+<span class="nb">cp</span> /mnt/virtio/amd64/2k25/netkvm.<span class="k">*</span> /tmp/winpe/Windows/System32/drivers/
+
+wimunmount <span class="nt">--commit</span> /tmp/winpe
+</code></pre></div></div>
+
+<blockquote>
+  <p>🚨 <strong>Critical:</strong> Use <code class="language-plaintext highlighter-rouge">vioscsi.inf</code> for SCSI disks, not <code class="language-plaintext highlighter-rouge">viostor.inf</code>. This cost us 2 hours of debugging.</p>
+</blockquote>
+
+<p>In <code class="language-plaintext highlighter-rouge">startnet.cmd</code>:</p>
+<div class="language-batch highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kd">drvload</span> <span class="kd">X</span>:\Windows\System32\drivers\vioscsi.inf
+<span class="kd">drvload</span> <span class="kd">X</span>:\Windows\System32\drivers\netkvm.inf
+</code></pre></div></div>
+
+<h3 id="-challenge-2-smb-share-unreachable">🔴 Challenge 2: SMB Share Unreachable</h3>
+
+<p><strong>Symptom:</strong> <code class="language-plaintext highlighter-rouge">net use Z: \\192.168.0.5\images</code> returns “System error 53” or “67”.</p>
+
+<p><img src="/assets/images/pxe-smb-error.png" alt="SMB Error 53" />
+<em>The dreaded “network path was not found” error in WinPE</em></p>
+
+<p><strong>Root Cause:</strong> WinPE’s SMB client service isn’t started by default.</p>
+
+<p><strong>Solution:</strong></p>
+<div class="language-batch highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">net</span> <span class="nb">start</span> <span class="kd">lanmanserver</span>
+<span class="nb">ping</span> <span class="na">-n </span><span class="m">5</span> <span class="m">127</span>.0.0.1 <span class="o">&gt;</span><span class="kr">nul</span>  :: <span class="kd">Wait</span> <span class="m">5</span> <span class="kd">seconds</span>
+<span class="nb">net</span> <span class="kd">use</span> <span class="kd">Z</span>: \\192.168.0.5\images
+</code></pre></div></div>
+
+<p>But wait — it still fails! Sometimes it works on the first try, sometimes after 30 seconds, sometimes after 5 minutes. What gives?</p>
+
+<h3 id="-challenge-3-the-3-5-minute-smb-mystery">🔴 Challenge 3: The 3-5 Minute SMB Mystery</h3>
+
+<p>This one drove us crazy. The network was up, ping worked, but SMB connections took <em>forever</em>.</p>
+
+<p><strong>Root Cause:</strong> Samba was doing reverse DNS lookups on connecting clients. In our network without proper PTR records, each lookup timed out after ~90 seconds.</p>
+
+<p><strong>Solution:</strong> Configure Samba for speed:</p>
+
+<div class="language-ini highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># /etc/samba/smb.conf
+</span><span class="nn">[global]</span>
+   <span class="err">server</span> <span class="err">min</span> <span class="py">protocol</span> <span class="p">=</span> <span class="s">NT1    # WinPE needs SMB1</span>
+   <span class="err">ntlm</span> <span class="py">auth</span> <span class="p">=</span> <span class="s">yes              # Allow NTLM authentication</span>
+   
+   <span class="c"># THE FIX - disable DNS lookups
+</span>   <span class="err">name</span> <span class="err">resolve</span> <span class="py">order</span> <span class="p">=</span> <span class="s">bcast host</span>
+   <span class="err">dns</span> <span class="py">proxy</span> <span class="p">=</span> <span class="s">no</span>
+   <span class="err">hostname</span> <span class="py">lookups</span> <span class="p">=</span> <span class="s">no</span>
+
+<span class="nn">[images]</span>
+   <span class="py">path</span> <span class="p">=</span> <span class="s">/srv/images</span>
+   <span class="err">guest</span> <span class="py">ok</span> <span class="p">=</span> <span class="s">yes</span>
+   <span class="err">read</span> <span class="py">only</span> <span class="p">=</span> <span class="s">yes</span>
+</code></pre></div></div>
+
+<p>After this change: instant connections. 🎉</p>
+
+<h3 id="-challenge-4-reliable-automation">🔴 Challenge 4: Reliable Automation</h3>
+
+<p>Real networks are messy. Sometimes SMB takes 5 seconds, sometimes 50. Our final <code class="language-plaintext highlighter-rouge">startnet.cmd</code> uses retry loops:</p>
+
+<div class="language-batch highlighter-rouge"><div class="highlight"><pre class="highlight"><code>@echo <span class="na">off</span>
+<span class="nb">echo</span> ═══════════════════════════════════════════════════════════
+<span class="nb">echo</span>       <span class="kd">OCTOFLEET</span> <span class="kd">ZERO</span><span class="na">-TOUCH </span><span class="kd">DEPLOYMENT</span>
+<span class="nb">echo</span> ═══════════════════════════════════════════════════════════
+
+<span class="c">:: Load VirtIO drivers</span>
+<span class="kd">drvload</span> <span class="kd">X</span>:\Windows\System32\drivers\vioscsi.inf
+<span class="kd">drvload</span> <span class="kd">X</span>:\Windows\System32\drivers\netkvm.inf
+
+<span class="c">:: Initialize network</span>
+<span class="kd">wpeinit</span>
+<span class="nb">wpeutil</span> <span class="kd">initializenetwork</span>
+
+<span class="c">:: Wait for DHCP</span>
+<span class="nl">:wait</span>_ip
+<span class="nb">ping</span> <span class="na">-n </span><span class="m">2</span> <span class="m">127</span>.0.0.1 <span class="o">&gt;</span><span class="kr">nul</span>
+<span class="nb">ipconfig</span> <span class="o">|</span> <span class="nb">find</span> <span class="s2">"192.168"</span> <span class="o">&gt;</span><span class="kr">nul</span>
+<span class="k">if</span> <span class="ow">errorlevel</span> <span class="m">1</span> <span class="k">goto</span> <span class="kd">wait_ip</span>
+
+<span class="c">:: Start SMB client</span>
+<span class="nb">net</span> <span class="nb">start</span> <span class="kd">lanmanserver</span>
+
+<span class="c">:: Mount share with retry</span>
+<span class="nl">:smb</span>_retry
+<span class="nb">net</span> <span class="kd">use</span> <span class="kd">Z</span>: \\192.168.0.5\images <span class="m">2</span><span class="o">&gt;</span><span class="kr">nul</span>
+<span class="k">if</span> <span class="ow">not</span> <span class="ow">errorlevel</span> <span class="m">1</span> <span class="k">goto</span> <span class="kd">smb_ok</span>
+<span class="nb">echo</span> <span class="kd">Waiting</span> <span class="k">for</span> <span class="kd">SMB</span>...
+<span class="nb">ping</span> <span class="na">-n </span><span class="m">10</span> <span class="m">127</span>.0.0.1 <span class="o">&gt;</span><span class="kr">nul</span>
+<span class="k">goto</span> <span class="kd">smb_retry</span>
+<span class="nl">:smb</span>_ok
+
+<span class="c">:: Partition disk</span>
+<span class="nb">diskpart</span> <span class="na">/s </span><span class="kd">X</span>:\diskpart.txt
+
+<span class="c">:: Apply Windows image</span>
+<span class="nb">dism</span> <span class="na">/apply-image /imagefile</span><span class="nl">:Z</span>:\install.wim <span class="na">/index</span>:4 <span class="na">/applydir</span><span class="nl">:W</span>:\
+
+<span class="c">:: Configure bootloader</span>
+<span class="nb">bcdboot</span> <span class="kd">W</span>:\Windows <span class="na">/s </span><span class="kd">S</span>: <span class="na">/f </span><span class="kd">UEFI</span>
+
+<span class="c">:: Reboot into Windows</span>
+<span class="nb">wpeutil</span> <span class="kd">reboot</span>
+</code></pre></div></div>
+
+<p><img src="/assets/images/pxe-dism-applying.png" alt="DISM Applying Image" />
+<em>DISM applying the Windows image — the home stretch!</em></p>
+
+<hr />
+
+<h2 id="the-ui-making-it-user-friendly">The UI: Making It User-Friendly</h2>
+
+<p>Automation is great, but visibility is better. We built a provisioning dashboard:</p>
+
+<p><img src="/assets/images/pxe-provisioning-ui.svg" alt="Provisioning UI" />
+<em>The Octofleet Provisioning Queue — real-time deployment tracking</em></p>
+
+<h3 id="provisioning-queue">Provisioning Queue</h3>
+
+<p>Track all active deployments with real-time progress:</p>
+
+<ul>
+  <li><strong>Visual progress</strong> — see exactly where each deployment is</li>
+  <li><strong>Status badges</strong> — waiting, booting, applying, completed, failed</li>
+  <li><strong>Timeline view</strong> — click to see detailed logs</li>
+  <li><strong>Quick actions</strong> — retry failed jobs, cancel pending ones</li>
+</ul>
+
+<h3 id="unknown-mac-detection">Unknown MAC Detection</h3>
+
+<p>When a device PXE boots without a job, we catch it:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>🔔 NEW DEVICE DETECTED
+
+A new device is PXE booting but has no provisioning job:
+
+MAC Address:    52:54:00:99:88:77
+Detected at:    21:52:03 UTC
+Tentacle:       pxe-main (192.168.0.5)
+Boot attempts:  3
+
+[🖥️ Create Job]  [🚫 Ignore]  [🔇 Block MAC]
+</code></pre></div></div>
+
+<p>One click → new provisioning job → that machine installs itself.</p>
+
+<hr />
+
+<h2 id="multi-vlan-with-tentacles">Multi-VLAN with Tentacles</h2>
+
+<p>Real networks have VLANs. PXE broadcasts don’t cross VLAN boundaries (unless you configure IP helpers, which is fragile).</p>
+
+<p>Our solution: <strong>Tentacles</strong> — small Docker containers that run in each network segment.</p>
+
+<div class="language-yaml highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1"># docker-compose.yml</span>
+<span class="na">services</span><span class="pi">:</span>
+  <span class="na">pxe</span><span class="pi">:</span>
+    <span class="na">image</span><span class="pi">:</span> <span class="s">octofleet/tentacle:latest</span>
+    <span class="na">network_mode</span><span class="pi">:</span> <span class="s">host</span>
+    <span class="na">cap_add</span><span class="pi">:</span>
+      <span class="pi">-</span> <span class="s">NET_ADMIN</span>
+    <span class="na">volumes</span><span class="pi">:</span>
+      <span class="pi">-</span> <span class="s">./images:/srv/images:ro</span>
+      <span class="pi">-</span> <span class="s">./tftpboot:/tftpboot:ro</span>
+    <span class="na">environment</span><span class="pi">:</span>
+      <span class="pi">-</span> <span class="s">OCTOFLEET_API=https://octofleet.example.com/api</span>
+      <span class="pi">-</span> <span class="s">TENTACLE_NAME=production</span>
+      <span class="pi">-</span> <span class="s">VLAN=100</span>
+</code></pre></div></div>
+
+<p>Each tentacle:</p>
+<ul>
+  <li>✅ Handles PXE for its local segment</li>
+  <li>✅ Caches images locally (no cross-VLAN traffic during deployment)</li>
+  <li>✅ Reports status to the central API</li>
+  <li>✅ Can work independently if the API is unreachable</li>
+</ul>
+
+<hr />
+
+<h2 id="results--performance">Results &amp; Performance</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Time to first RDP</strong></td>
+      <td>~10 minutes</td>
+    </tr>
+    <tr>
+      <td><strong>Network transfer</strong></td>
+      <td>~7 GB (Windows image)</td>
+    </tr>
+    <tr>
+      <td><strong>Human interaction</strong></td>
+      <td>Zero (after job creation)</td>
+    </tr>
+    <tr>
+      <td><strong>Success rate</strong></td>
+      <td>98%+ (failures are usually network issues)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>What we eliminated:</p>
+<ul>
+  <li>❌ WDS server maintenance</li>
+  <li>❌ Manual ISO mounting</li>
+  <li>❌ Clicking through installers</li>
+  <li>❌ Post-install configuration</li>
+</ul>
+
+<p>What we gained:</p>
+<ul>
+  <li>✅ Repeatable deployments</li>
+  <li>✅ Self-documenting infrastructure (jobs have logs)</li>
+  <li>✅ Scale without effort (one tentacle per VLAN)</li>
+</ul>
+
+<hr />
+
+<h2 id="key-takeaways">Key Takeaways</h2>
+
+<ol>
+  <li><strong>ProxyDHCP is your friend</strong> — coexist with existing DHCP, don’t fight it</li>
+  <li><strong>VirtIO drivers matter</strong> — <code class="language-plaintext highlighter-rouge">vioscsi</code> for SCSI, <code class="language-plaintext highlighter-rouge">viostor</code> for IDE (know your storage)</li>
+  <li><strong>SMB in WinPE is weird</strong> — <code class="language-plaintext highlighter-rouge">net start lanmanserver</code> + retry loops</li>
+  <li><strong>Samba DNS lookups kill performance</strong> — <code class="language-plaintext highlighter-rouge">name resolve order = bcast host</code></li>
+  <li><strong>Automation needs retry loops</strong> — networks are unreliable, embrace it</li>
+</ol>
+
+<hr />
+
+<h2 id="whats-next">What’s Next</h2>
+
+<ul>
+  <li><strong>Autounattend.xml integration</strong> — skip OOBE, set passwords, join domains</li>
+  <li><strong>Agent auto-enrollment</strong> — newly deployed servers register themselves</li>
+  <li><strong>Linux support</strong> — cloud-init for Ubuntu/Rocky Linux deployments</li>
+  <li><strong>Bare metal</strong> — same workflow for physical servers</li>
+</ul>
+
+<hr />
+
+<h2 id="code--resources">Code &amp; Resources</h2>
+
+<p>Everything is open source:</p>
+
+<ul>
+  <li><strong>Octofleet</strong> — <a href="https://github.com/BenediktSchackenberg/octofleet">github.com/BenediktSchackenberg/octofleet</a></li>
+  <li><strong>VirtIO Drivers</strong> — <a href="https://github.com/virtio-win/virtio-win-pkg-scripts">github.com/virtio-win/virtio-win-pkg-scripts</a></li>
+  <li><strong>iPXE</strong> — <a href="https://ipxe.org">ipxe.org</a></li>
+  <li><strong>wimtools</strong> — Linux WIM manipulation (<code class="language-plaintext highlighter-rouge">apt install wimtools</code>)</li>
+</ul>
+
+<hr />
+
+<p><em>Questions? Found a bug? <a href="https://github.com/BenediktSchackenberg/octofleet/issues">Open an issue</a> or find me on <a href="https://github.com/BenediktSchackenberg">GitHub</a>.</em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

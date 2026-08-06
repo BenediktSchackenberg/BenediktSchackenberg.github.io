@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices — Benedikt Schackenberg</title>
+  <meta name="description" content="A practical guide to in-place upgrades, side-by-side migrations, and Always On rolling upgrades — with everything you need to know before you start.">
+  <link rel="canonical" href="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices</h1>
+  <p class="subtitle">A practical guide to in-place upgrades, side-by-side migrations, and Always On rolling upgrades — with everything you need to know before you start.</p>
+  <div class="meta">
+    <time>April 05, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">sql-server</span><span class="tag">sql-server-2022</span><span class="tag">upgrade</span><span class="tag">migration</span><span class="tag">dba</span><span class="tag">mssql</span><span class="tag">always-on</span><span class="tag">on-premises</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.</p>
+
+<p>This post covers what you need to know: supported upgrade paths, the three main methods, Always On rolling upgrades, and what to check before you touch anything in production.</p>
+
+<h2 id="supported-source-versions">Supported Source Versions</h2>
+
+<p>Not every version can upgrade directly to SQL Server 2022. According to Microsoft’s official documentation, in-place upgrades are supported from:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Source Version</th>
+      <th>Minimum Build Required</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>SQL Server 2012</td>
+      <td>SP4 or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2014</td>
+      <td>SP3 or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2016</td>
+      <td>SP3 or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2017</td>
+      <td>Any RTM or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2019</td>
+      <td>Any RTM or later</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>If you’re on SQL Server 2008 or 2008 R2, you <strong>cannot</strong> upgrade directly — you’ll need to go via an intermediate version (e.g., 2014 or 2016) first. Same if you’re on SQL Server 2012 SP3 or lower: get to SP4 before you attempt anything.</p>
+
+<p>Also worth noting: SQL Server 2022 is <strong>64-bit only</strong>. If you’re still running a 32-bit SQL Server instance (unlikely in 2026, but it happens in legacy environments), you can’t do an in-place upgrade. You’ll need to restore databases to a fresh 64-bit installation and recreate all logins manually.</p>
+
+<h2 id="before-you-touch-anything-the-checklist">Before You Touch Anything: The Checklist</h2>
+
+<p>Every DBA has a story about an upgrade that went sideways because someone skipped the prep work. Here’s what actually matters:</p>
+
+<p><strong>1. Get sign-off from the application vendor.</strong>
+This is the step most people skip and then regret. Before you upgrade the SQL Server, confirm that your application supports SQL Server 2022. Some ISVs are slow to certify new versions, and you don’t want to find out post-upgrade that your ERP system throws errors.</p>
+
+<p><strong>2. Check OS compatibility.</strong>
+SQL Server 2022 requires Windows Server 2019 or later. If you’re running Windows Server 2016, you’re still fine. Windows Server 2012 R2? You’ll need to upgrade the OS first — or migrate to new hardware.</p>
+
+<p><strong>3. No pending restarts.</strong>
+SQL Server Setup will block the upgrade if Windows has a pending restart. Check with <code class="language-plaintext highlighter-rouge">Get-PendingReboot</code> (from the <code class="language-plaintext highlighter-rouge">PendingReboot</code> module) or just reboot before you start.</p>
+
+<p><strong>4. Full backups — and verify them.</strong>
+This sounds obvious, but verify that your backups actually restore. A backup you haven’t tested is not a backup.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Check last backup dates for all user databases</span>
+<span class="k">SELECT</span> 
+    <span class="n">d</span><span class="p">.</span><span class="n">name</span><span class="p">,</span>
+    <span class="k">MAX</span><span class="p">(</span><span class="n">b</span><span class="p">.</span><span class="n">backup_finish_date</span><span class="p">)</span> <span class="k">AS</span> <span class="n">last_full_backup</span><span class="p">,</span>
+    <span class="n">DATEDIFF</span><span class="p">(</span><span class="n">HOUR</span><span class="p">,</span> <span class="k">MAX</span><span class="p">(</span><span class="n">b</span><span class="p">.</span><span class="n">backup_finish_date</span><span class="p">),</span> <span class="n">GETDATE</span><span class="p">())</span> <span class="k">AS</span> <span class="n">hours_since_backup</span>
+<span class="k">FROM</span> <span class="n">sys</span><span class="p">.</span><span class="n">databases</span> <span class="n">d</span>
+<span class="k">LEFT</span> <span class="k">JOIN</span> <span class="n">msdb</span><span class="p">.</span><span class="n">dbo</span><span class="p">.</span><span class="n">backupset</span> <span class="n">b</span> 
+    <span class="k">ON</span> <span class="n">d</span><span class="p">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">b</span><span class="p">.</span><span class="n">database_name</span> <span class="k">AND</span> <span class="n">b</span><span class="p">.</span><span class="k">type</span> <span class="o">=</span> <span class="s1">'D'</span>
+<span class="k">WHERE</span> <span class="n">d</span><span class="p">.</span><span class="n">database_id</span> <span class="o">&gt;</span> <span class="mi">4</span>
+<span class="k">GROUP</span> <span class="k">BY</span> <span class="n">d</span><span class="p">.</span><span class="n">name</span>
+<span class="k">ORDER</span> <span class="k">BY</span> <span class="n">last_full_backup</span> <span class="k">ASC</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p><strong>5. Check database compatibility levels.</strong>
+Post-upgrade, your databases will keep their existing compatibility level. You should plan to raise them — but not on upgrade day. Raise them in a maintenance window after you’ve confirmed everything works.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Current compatibility levels</span>
+<span class="k">SELECT</span> <span class="n">name</span><span class="p">,</span> <span class="n">compatibility_level</span> <span class="k">FROM</span> <span class="n">sys</span><span class="p">.</span><span class="n">databases</span> <span class="k">ORDER</span> <span class="k">BY</span> <span class="n">name</span><span class="p">;</span>
+
+<span class="c1">-- SQL Server 2022 native level is 160</span>
+<span class="c1">-- SQL Server 2019 = 150, 2017 = 140, 2016 = 130</span>
+</code></pre></div></div>
+
+<p><strong>6. Run the Database Experimentation Assistant (DEA) or Query Store.</strong>
+If you’re going from 2016 or later, enable Query Store before the upgrade, let it collect a workload baseline, then compare after the compatibility level change. DEA does this comparison automatically and flags query regressions.</p>
+
+<p><strong>7. Disable Auto-Failover (if Always On).</strong>
+More on this below.</p>
+
+<hr />
+
+<h2 id="the-three-upgrade-methods">The Three Upgrade Methods</h2>
+
+<h3 id="method-1-in-place-upgrade">Method 1: In-Place Upgrade</h3>
+
+<p>The simplest path. You run SQL Server 2022 Setup on the existing server, it replaces the binaries, upgrades the system databases, and you’re done. IP address, instance name, and port don’t change — applications don’t need to be reconfigured.</p>
+
+<p><strong>Pros:</strong></p>
+<ul>
+  <li>Fast (downtime is typically 15–45 minutes, independent of database size)</li>
+  <li>No application reconfiguration</li>
+  <li>Logins, jobs, and linked servers are preserved automatically</li>
+</ul>
+
+<p><strong>Cons:</strong></p>
+<ul>
+  <li>If something goes wrong, rollback means restoring from backup (time-consuming)</li>
+  <li>You can’t add new features during the upgrade; you have to run Setup again afterward</li>
+  <li>Not supported for 32-bit instances or cross-platform upgrades</li>
+</ul>
+
+<p><strong>When to use it:</strong> When you have a maintenance window, a solid backup, and a relatively straightforward environment without custom components that might conflict.</p>
+
+<h3 id="method-2-side-by-side-migration-new-server">Method 2: Side-by-Side Migration (New Server)</h3>
+
+<p>You set up a fresh SQL Server 2022 instance on new hardware (or a new VM), then migrate databases using backup/restore or detach/attach, recreate logins, and reconfigure your application to point at the new server.</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># dbatools makes this significantly easier</span><span class="w">
+</span><span class="c"># Copy all user databases from old to new server</span><span class="w">
+</span><span class="n">Copy-DbaDatabase</span><span class="w"> </span><span class="nt">-Source</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-Destination</span><span class="w"> </span><span class="nx">NEWSQLSERVER2022</span><span class="w"> </span><span class="se">`
+</span><span class="w">    </span><span class="nt">-Database</span><span class="w"> </span><span class="p">(</span><span class="n">Get-DbaDatabase</span><span class="w"> </span><span class="nt">-SqlInstance</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-ExcludeSystem</span><span class="p">)</span><span class="o">.</span><span class="nf">Name</span><span class="w"> </span><span class="err">`</span><span class="w">
+    </span><span class="nt">-BackupRestore</span><span class="w"> </span><span class="nt">-SharedPath</span><span class="w"> </span><span class="n">\\fileserver\backup</span><span class="w"> </span><span class="nt">-WithReplace</span><span class="w">
+
+</span><span class="c"># Sync logins (including passwords and SIDs)</span><span class="w">
+</span><span class="n">Copy-DbaLogin</span><span class="w"> </span><span class="nt">-Source</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-Destination</span><span class="w"> </span><span class="nx">NEWSQLSERVER2022</span><span class="w">
+
+</span><span class="c"># Copy SQL Agent jobs</span><span class="w">
+</span><span class="n">Copy-DbaAgentJob</span><span class="w"> </span><span class="nt">-Source</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-Destination</span><span class="w"> </span><span class="nx">NEWSQLSERVER2022</span><span class="w">
+</span></code></pre></div></div>
+
+<p><strong>Pros:</strong></p>
+<ul>
+  <li>Clean installation on new hardware</li>
+  <li>Easy rollback (old server still exists)</li>
+  <li>Opportunity to consolidate or change hardware specs</li>
+</ul>
+
+<p><strong>Cons:</strong></p>
+<ul>
+  <li>Application connection strings must be updated (or DNS aliasing used)</li>
+  <li>Takes longer, especially for large databases</li>
+  <li>More operational complexity</li>
+</ul>
+
+<p><strong>When to use it:</strong> When you’re also replacing hardware, when rollback safety is paramount, or when your environment has grown significantly since the last SQL Server install.</p>
+
+<h3 id="method-3-rolling-upgrade-with-always-on-availability-groups">Method 3: Rolling Upgrade with Always On Availability Groups</h3>
+
+<p>If you’re running Always On AGs, you can upgrade with near-zero downtime. The approach works because SQL Server supports mixed-version AGs during the upgrade window.</p>
+
+<p><strong>The sequence:</strong></p>
+
+<ol>
+  <li>
+    <p><strong>Disable automatic failover</strong> on all AG groups before you start.</p>
+  </li>
+  <li>
+    <p><strong>Upgrade secondary replicas first</strong> — start with async secondaries, then sync secondaries. During this period, replication from primary to upgraded secondary still works (newer versions can receive from older primaries).</p>
+  </li>
+  <li>
+    <p><strong>Failover to an upgraded secondary.</strong> Your primary is now on SQL Server 2022. The old primary becomes a secondary.</p>
+  </li>
+  <li>
+    <p><strong>Upgrade the remaining replicas</strong> (including what was the original primary).</p>
+  </li>
+  <li>
+    <p><strong>Re-enable automatic failover.</strong></p>
+  </li>
+</ol>
+
+<p>Important caveat: while the primary is still on the old version and a secondary has been upgraded to 2022, you temporarily lose the ability to failover back to the old-version secondary. Plan your maintenance window accordingly.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Check AG synchronization state before and during upgrade</span>
+<span class="k">SELECT</span> 
+    <span class="n">ag</span><span class="p">.</span><span class="n">name</span> <span class="k">AS</span> <span class="n">ag_name</span><span class="p">,</span>
+    <span class="n">ar</span><span class="p">.</span><span class="n">replica_server_name</span><span class="p">,</span>
+    <span class="n">ars</span><span class="p">.</span><span class="n">role_desc</span><span class="p">,</span>
+    <span class="n">ars</span><span class="p">.</span><span class="n">synchronization_health_desc</span><span class="p">,</span>
+    <span class="n">ars</span><span class="p">.</span><span class="n">last_redone_time</span>
+<span class="k">FROM</span> <span class="n">sys</span><span class="p">.</span><span class="n">availability_groups</span> <span class="n">ag</span>
+<span class="k">JOIN</span> <span class="n">sys</span><span class="p">.</span><span class="n">availability_replicas</span> <span class="n">ar</span> <span class="k">ON</span> <span class="n">ag</span><span class="p">.</span><span class="n">group_id</span> <span class="o">=</span> <span class="n">ar</span><span class="p">.</span><span class="n">group_id</span>
+<span class="k">JOIN</span> <span class="n">sys</span><span class="p">.</span><span class="n">dm_hadr_availability_replica_states</span> <span class="n">ars</span> <span class="k">ON</span> <span class="n">ar</span><span class="p">.</span><span class="n">replica_id</span> <span class="o">=</span> <span class="n">ars</span><span class="p">.</span><span class="n">replica_id</span><span class="p">;</span>
+</code></pre></div></div>
+
+<hr />
+
+<h2 id="after-the-upgrade-dont-forget-the-compatibility-level">After the Upgrade: Don’t Forget the Compatibility Level</h2>
+
+<p>This is the most commonly skipped step post-upgrade. Your databases are now running on SQL Server 2022 but still operating at their old compatibility level — which means they don’t benefit from new query optimizer improvements, better cardinality estimator behavior, or features like Parameter Sensitive Plan optimization (new in 2022).</p>
+
+<p><strong>Do this in a separate maintenance window, after you’ve confirmed stability:</strong></p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Step 1: Enable Query Store to capture baseline before changing compat level</span>
+<span class="k">ALTER</span> <span class="k">DATABASE</span> <span class="n">YourDatabase</span> <span class="k">SET</span> <span class="n">QUERY_STORE</span> <span class="o">=</span> <span class="k">ON</span><span class="p">;</span>
+<span class="k">ALTER</span> <span class="k">DATABASE</span> <span class="n">YourDatabase</span> <span class="k">SET</span> <span class="n">QUERY_STORE</span> <span class="p">(</span><span class="n">OPERATION_MODE</span> <span class="o">=</span> <span class="n">READ_WRITE</span><span class="p">);</span>
+
+<span class="c1">-- Step 2: Change compatibility level</span>
+<span class="k">ALTER</span> <span class="k">DATABASE</span> <span class="n">YourDatabase</span> <span class="k">SET</span> <span class="n">COMPATIBILITY_LEVEL</span> <span class="o">=</span> <span class="mi">160</span><span class="p">;</span>
+
+<span class="c1">-- Step 3: Monitor for regressions</span>
+<span class="c1">-- If a query regresses, you can force the old plan via Query Store</span>
+<span class="c1">-- or temporarily revert compat level while you investigate</span>
+</code></pre></div></div>
+
+<p>Wait at least a week of production load at the new compatibility level before declaring the upgrade complete. Query Store will show you if any plan regressions happened.</p>
+
+<hr />
+
+<h2 id="a-note-on-sql-server-2022-features-worth-using-after-upgrade">A Note on SQL Server 2022 Features Worth Using After Upgrade</h2>
+
+<p>Once you’re fully on 2022 with compatibility level 160:</p>
+
+<ul>
+  <li><strong>Parameter Sensitive Plan (PSP) optimization</strong> — automatically creates multiple query plans for parameterized queries where a single plan performed poorly. This is a significant improvement for workloads with data skew.</li>
+  <li><strong>Improved Query Store defaults</strong> — enabled by default in new databases; includes read replica support.</li>
+  <li><strong>Ledger tables</strong> — tamper-evident tables backed by cryptographic hashes. Useful for compliance scenarios.</li>
+  <li><strong>Azure Synapse Link</strong> — if you have hybrid or Azure-connected scenarios.</li>
+  <li><strong>S3-compatible object storage</strong> for backup** — backup directly to any S3-compatible endpoint (MinIO, Cloudflare R2, etc.), not just Azure Blob.</li>
+</ul>
+
+<hr />
+
+<h2 id="why-sql-server-upgrades-really-fail-its-not-the-technology">Why SQL Server Upgrades Really Fail (It’s Not the Technology)</h2>
+
+<p>Here’s something most upgrade guides won’t tell you: the technical part is rarely where upgrades fall apart. The blockers are almost always organizational.</p>
+
+<p><strong>Third-party software is the #1 real-world killer.</strong> You’ve done everything right — backups, testing, maintenance window booked — and then you discover your ERP vendor hasn’t certified SQL Server 2022 yet. Or your hospital information system (HIS) has a hardcoded SQL Server version check that throws an error on anything newer than 2016. These things exist in production, and they will surprise you if you don’t check upfront.</p>
+
+<p>Microsoft explicitly calls this out in their upgrade guidance: verify third-party compatibility <em>before</em> you start. This means contacting vendors, checking their compatibility matrices, and getting written confirmation. Don’t rely on “it should work.”</p>
+
+<p><strong>Other common reasons upgrades fail in practice:</strong></p>
+<ul>
+  <li><strong>Missing vendor sign-off</strong> — upgrade happens, application breaks, vendor says “unsupported configuration, fix it yourself”</li>
+  <li><strong>No staging environment</strong> — first test of the upgraded stack is production</li>
+  <li><strong>Incorrect expectations about downtime</strong> — stakeholders weren’t told there would be a maintenance window, causing last-minute cancellations</li>
+  <li><strong>Forgotten dependencies</strong> — linked servers, SSIS packages, Reporting Services, custom CLR assemblies that need recompilation</li>
+  <li><strong>Skipped compatibility level raise</strong> — databases upgraded but running with “handbrake on” at old compat level for months</li>
+</ul>
+
+<p>The pattern is always the same: the SQL Server upgrade itself takes 20 minutes. The surrounding project work takes weeks.</p>
+
+<hr />
+
+<h2 id="my-recommendation-from-the-field">My Recommendation from the Field</h2>
+
+<p>If you ask me directly: <strong>default to Side-by-Side migration over In-Place Upgrade</strong>, especially in production environments.</p>
+
+<p>Yes, in-place is faster and simpler on paper. But side-by-side gives you something that in-place doesn’t: your old server still exists and still works. If something goes wrong post-migration — an application compatibility issue surfaces 48 hours later, a stored procedure behaves differently at the new compatibility level — you can fail back immediately without a restore.</p>
+
+<p>The extra effort of a side-by-side migration (DNS alias switchover, migrating logins with dbatools) pays off the first time something unexpected happens. And in my experience, something unexpected happens on roughly one in three upgrades.</p>
+
+<p>The one exception: if you’re running Always On AGs, use the rolling upgrade method. It’s the only approach that lets you maintain HA throughout the process.</p>
+
+<hr />
+
+<h2 id="quick-reference-checklist">Quick-Reference Checklist</h2>
+
+<p>Print this out or put it in your runbook:</p>
+
+<p><strong>Pre-Upgrade</strong></p>
+<ul class="task-list">
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Vendor compatibility confirmed (written, not verbal)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />OS version supported (Windows Server 2019+ for SQL 2022)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />No pending Windows restarts</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />All databases in FULL recovery model</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Full backup taken and restore-tested</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Query Store enabled for baseline collection</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Maintenance window scheduled and communicated</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Rollback plan documented</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Auto-failover disabled (if Always On)</li>
+</ul>
+
+<p><strong>During Upgrade</strong></p>
+<ul class="task-list">
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />AG sync state verified before each replica upgrade (if rolling)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />System databases checked post-upgrade</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />SQL Agent running</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Application smoke test completed</li>
+</ul>
+
+<p><strong>Post-Upgrade</strong></p>
+<ul class="task-list">
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Compatibility level raised (in separate maintenance window)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Query Store monitored for plan regressions (min. 1 week)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Auto-failover re-enabled (if Always On)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Documentation updated</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Old server decommissioned (not immediately — keep it for 2–4 weeks)</li>
+</ul>
+
+<hr />
+
+<h2 id="summary">Summary</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Method</th>
+      <th>Downtime</th>
+      <th>Rollback Complexity</th>
+      <th>Best For</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>In-Place Upgrade</td>
+      <td>15–45 min</td>
+      <td>High (restore from backup)</td>
+      <td>Simple environments, maintenance windows</td>
+    </tr>
+    <tr>
+      <td>Side-by-Side</td>
+      <td>Hours (migration-dependent)</td>
+      <td>Low (old server intact)</td>
+      <td>Hardware refresh, maximum safety</td>
+    </tr>
+    <tr>
+      <td>Always On Rolling</td>
+      <td>Near-zero</td>
+      <td>Medium</td>
+      <td>HA environments, production-critical systems</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The upgrade itself is usually not the hard part. The preparation — vendor sign-off, OS compatibility, backup verification, baseline collection — is what determines whether the upgrade is a non-event or a weekend of fire-fighting.</p>
+
+<p>If you’re running SQL Server 2014 or older, the support lifecycle argument alone makes the upgrade mandatory: SQL Server 2014 exited Extended Support in July 2024. At this point you’re running unsupported software in production.</p>
+
+<p>Do the upgrade. Do it properly. And raise the compatibility level afterward.</p>
+
+<hr />
+
+<p><em>Questions or something to add? Open an issue or drop a comment below.</em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

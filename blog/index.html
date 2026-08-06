@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Blog — Benedikt Schackenberg</title>
+  <meta name="description" content="Software Engineer · Database Architect · Building tools that make IT operations easier.">
+  <link rel="canonical" href="https://schackenberg.com/blog/">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" class="active">Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <div class="page-header">
+  <h1>Blog</h1>
+  <p class="subtitle">Posts about infrastructure, databases, automation, and building tools.</p>
+</div>
+
+<div class="content">
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/08/06/dba-dash-webview-ldap-iis-fixes.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">One Login Bug, One Deployment Trap, One Better DBA Dash WebView</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">A trip through nested Active Directory groups, IIS updates, and the small details that decide whether software works in the real world</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    August 06, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">dba-dash</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">active-directory</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">ldap</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/07/19/kerberos-spnego-sso-external-identity-provider.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Kerberos and SPNEGO: Windows SSO for an External Identity Provider</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">How Active Directory, the browser, and a keytab work together without sending user passwords to an external service</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    July 19, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">kerberos</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">spnego</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">active-directory</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sso</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/05/29/the-it-gruffalo.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">The IT-Gruffalo: Write Code Like It Has To Live for 30 Years</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Because one day it does, and by then nobody remembers what the ZIP file in /tmp was for.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    May 29, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">software-engineering</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">legacy</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">deployment</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">security</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/05/16/postgres-can-do-almost-everything.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Why I keep deleting half my stack and going back to Postgres</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">JSONB, queues, full-text search, vectors, time-series — one database, fewer late-night incidents</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    May 16, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">postgresql</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">databases</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">architecture</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">backend</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/04/29/contained-availability-groups-sql-server-2022.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">What changes operationally, what the limits are, and what Microsoft buries in the docs</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    April 29, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">high-availability</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">dba</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">always-on</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/04/14/contributing-to-nemoclaw.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">NemoClaw: NVIDIA's Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Tamper-evident audit logs, policy presets, and way too many rebases.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    April 14, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">nemoclaw</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">nvidia</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">open-source</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">ai-safety</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/04/05/sql-server-2022-upgrade-guide.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">A practical guide to in-place upgrades, side-by-side migrations, and Always On rolling upgrades — with everything you need to know before you start.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    April 05, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server-2022</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">upgrade</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">migration</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/04/01/openclaw-exec-allowlist-fix.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">When Your AI Assistant Can't Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">A quiet config key that wasn't there — and how it broke exec for an entire morning.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    April 01, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">openclaw</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">debugging</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">ai-assistant</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/31/pamlab-auth-realism-code-quality.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">PAMlab: The Day I Fixed Everything That Wasn't Actually Broken (Until You Tested It)</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Auth validation, webhook endpoints, async pipeline engine, and 124 green tests — one productive Monday.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 31, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pamlab</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pam</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">fudo-pam</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">active-directory</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/28/pamlab-studio-v2.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">PAMlab Studio: From 'It Works On My Machine' to 'It Works Everywhere' 🔧</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">How I turned 7 mock APIs into a full-blown PAM workflow IDE with test sandboxes, flow visualization, and production export.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 28, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pamlab</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pam</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">fudo</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">workflow-automation</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/26/pamlab-dev-sandbox.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">PAMlab: A Dev Sandbox for Privileged Access Automation 🔐</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Stop testing access provisioning scripts against production. Build a local mock environment in 30 seconds.</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 26, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pamlab</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pam</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">fudo</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">matrix42</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/26/nvidia-nemoclaw-container-security.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">How I Accidentally Started a Container Security Drama at NVIDIA</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">A tale of Linux capabilities, code reviews, and why docs-only fixes don't cut it</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 26, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">security</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">containers</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">open-source</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">NVIDIA</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/13/dba-dash-webview-update.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">DBA Dash WebView: Two Weeks In — What Changed</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Backup Ampel, SQL Monitor, AG awareness, and a proper alert feed for your SQL Server fleet</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 13, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">dba-dash</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">monitoring</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">open-source</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/10/octofleet-ux-overhaul.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Rethinking Octofleet's UX: From Feature Dump to Workflow-Driven Design 🎨</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">How we restructured 500+ endpoints worth of UI into something humans actually enjoy using</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 10, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">ux</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">frontend</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">design</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/07/octofleet-spring-cleaning.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">The Day We Tore Apart a 12,800-Line Python File (And Lived to Tell About It) 🧹</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">How we modularized Octofleet's backend from one massive main.py into 30 focused router modules — plus a security audit of our own frontend</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 07, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">refactoring</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">python</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">fastapi</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/06/octofleet-patch-management-deep-dive.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">How Octofleet Patches Windows Servers — From Catalog to Kernel Reboot 🩹</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">A deep dive into our WSUS-free patch orchestration engine: rings, deployments, and a .NET agent that talks to Windows Update</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 06, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">patching</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">windows-update</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">wsus</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/05/dba-dash-webview.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">We Built a Web UI for DBA Dash — and It's Free</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">40+ pages, management dashboards, and a proper tree view for your SQL Server fleet</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 05, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">dba-dash</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">monitoring</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">open-source</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/03/03/octofleet-v060-mega-update.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Octofleet v0.6.0: Security Brains, Patch Orchestration &amp; a Navbar That Doesn't Suck 🐙</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Two new epics, 50+ commits, dark mode everywhere, and an agent that updates itself</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    March 03, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">security</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">patching</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">compliance</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/28/ctrl-k-agent-monitor-refactor.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Ctrl+K Everything: Command Palettes, Live Agent Feeds &amp; a 5,000-Line Diet 🎯</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Octofleet v0.5.6 — because a 16k-line main.py is a cry for help</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 28, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">refactoring</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">ux</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">monitoring</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/27/security-brain-dashboard-redesign.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">The Week Octofleet Got a Security Brain 🧠</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Dashboard redesign, 14 security stories, community users, and too much coffee</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 27, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">security</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">dashboard</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">open-source</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/24/pxe-zero-touch-learnings.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">PXE Zero-Touch Deployment: Lessons Learned</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">From wimboot bugs to automated Windows rollouts</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 24, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pxe</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">windows</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">deployment</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/octofleet/linux/monitoring/2026/02/22/octofleet-linux-agent.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Octofleet Linux Agent: Full Fleet Visibility for Your Penguin Servers 🐧</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 22, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">linux</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">agent</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">monitoring</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">systemd</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/octofleet/automation/2026/02/21/octofleet-pxe-zero-touch.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Octofleet: Zero-Touch OS Deployment with PXE Boot</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 21, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">pxe</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">windows</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">deployment</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/20/pxe-zero-touch-windows-deployment.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Zero-Touch Windows Deployment Without WDS: PXE, iPXE, and Samba Deep Dive</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 20, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/19/octofleet-performance-monitoring.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Fleet-Wide Performance Monitoring That Actually Makes Sense</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">The new Octofleet hotspot matrix shows you exactly where to look</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 19, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">monitoring</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">performance</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/18/sql-server-auto-deployment.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Automating SQL Server Deployments with Octofleet 🐙</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 18, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">automation</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/17/octofleet-v0438-service-orchestration.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Octofleet v0.4.38: Service Orchestration is Here! 🐙</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">All 18 epics complete - the platform is feature-complete</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 17, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">opensource</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">service-orchestration</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/16/introducing-octofleet.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Introducing Octofleet 🐙 - Open Source Endpoint Management</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">From internal project to public release</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 16, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">octofleet</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">opensource</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">endpoint-management</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">monitoring</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/14/openclaw-inventory-v0426.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">OpenClaw Inventory Platform v0.4.26 - Screen Sharing, Live View &amp; Auto-Remediation</h3>
+  </a>
+  <p style="font-size: 0.88rem; color: #8b949e; margin-bottom: 0.3rem;">Enterprise endpoint management is getting real</p>
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 14, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">openclaw</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">inventory</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">windows</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">endpoint-management</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/security/openclaw/devops/2026/02/13/vulnerability-tracking.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Building Automated CVE Tracking for Your Fleet</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 13, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">cve</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">nvd</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">vulnerability-management</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">security-scanning</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/devops/openclaw/2026/02/12/openclaw-rollout-strategies.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">OpenClaw Inventory System v0.4.5: Rollout Strategies &amp; Maintenance Windows</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 12, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">endpoint-management</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">deployment</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">canary</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/11/sql-server-2025.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">SQL Server 2025: Microsoft Finally Gets It</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 11, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">sql-server</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">database</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">microsoft</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">ai</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/11/inventory-expansion.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">7 Features, 1 Evening: The Inventory Gets Serious</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 11, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">openclaw</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">release</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">dashboard</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/10/dashboard-glow-up.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Dashboard Glow-Up: 6 Features in One Evening</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 10, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">openclaw</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">release</span><span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/08/openclaw-inventory-setup.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Building an Endpoint Management Platform from Scratch</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 08, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">openclaw</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/08/job-system-release.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">Shipping v0.3.6: Jobs, Package Management, and 32 Tests</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 08, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">release</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/08/agent-updates-ci-pipeline.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">The Art of Agent Updates: A Comedy of Errors</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 08, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">devops</span>
+    
+  </div>
+</div>
+
+<div style="margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 8px; border: 1px solid #21262d; transition: border-color 0.2s;">
+  <a href="/2026/02/07/openclaw-windows-agent.html" style="text-decoration: none;">
+    <h3 style="font-size: 1.05rem; font-weight: 600; color: #f0f6fc; margin-bottom: 0.25rem;">I Built an AI That Controls My Windows PCs</h3>
+  </a>
+  
+  <div style="font-size: 0.78rem; color: #6e7681;">
+    February 07, 2026
+    
+      &middot;
+      <span style="font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: rgba(88,166,255,0.1); color: #58a6ff; font-weight: 500; margin-right: 0.25rem;">openclaw</span>
+    
+  </div>
+</div>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

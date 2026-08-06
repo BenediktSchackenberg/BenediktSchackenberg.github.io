@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Why I keep deleting half my stack and going back to Postgres — Benedikt Schackenberg</title>
+  <meta name="description" content="JSONB, queues, full-text search, vectors, time-series — one database, fewer late-night incidents">
+  <link rel="canonical" href="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Why I keep deleting half my stack and going back to Postgres</h1>
+  <p class="subtitle">JSONB, queues, full-text search, vectors, time-series — one database, fewer late-night incidents</p>
+  <div class="meta">
+    <time>May 16, 2026</time>
+    
+    
+      <br>
+      <span class="tag">postgresql</span><span class="tag">databases</span><span class="tag">architecture</span><span class="tag">backend</span><span class="tag">dba</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.</p>
+
+<p>Every one of those extra boxes is a subscription, a deployment, a backup story, a monitoring dashboard, an upgrade window, and a 2 a.m. incident waiting to happen. And in maybe 80% of the cases I see, every single one of them could just be Postgres.</p>
+
+<p>This isn’t a “Postgres is magic” post. Postgres has limits, and I’ll get to them. But before you reach for another piece of infrastructure, it’s worth knowing how much the boring old elephant can actually do.</p>
+
+<p><img src="/assets/images/postgres-ate-stack-hero.png" alt="Postgres sitting on top of a pile of retired stack components" /></p>
+
+<hr />
+
+<h2 id="the-thing-people-forget-about-postgres">The thing people forget about Postgres</h2>
+
+<p>Postgres is not just a relational database. It’s an extensible object-relational database, and that word — <em>extensible</em> — is the part that matters. You get the standard ACID-compliant core, but you also get a healthy ecosystem of extensions that bolt on entire new capabilities without leaving the database.</p>
+
+<p>In other words: it’s the kind of system you can keep adding to instead of replacing. That’s a rare property in this industry.</p>
+
+<p>Here’s what I’ve actually replaced with it, in real projects.</p>
+
+<hr />
+
+<h2 id="nosql-jsonb-and-gin">NoSQL: JSONB and GIN</h2>
+
+<p>The classic argument for MongoDB is “I have unstructured data.” Fine. You can store unstructured data in Postgres, too, using the <code class="language-plaintext highlighter-rouge">JSONB</code> type. The <code class="language-plaintext highlighter-rouge">B</code> is the important part — it’s a decomposed binary representation, not a string you have to re-parse on every query.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">events</span> <span class="p">(</span>
+    <span class="n">id</span>        <span class="n">bigserial</span> <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+    <span class="n">payload</span>   <span class="n">jsonb</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">received</span>  <span class="n">timestamptz</span> <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">DEFAULT</span> <span class="n">now</span><span class="p">()</span>
+<span class="p">);</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">events_payload_gin</span> <span class="k">ON</span> <span class="n">events</span> <span class="k">USING</span> <span class="n">GIN</span> <span class="p">(</span><span class="n">payload</span> <span class="n">jsonb_path_ops</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>A GIN (Generalized Inverted Index) on a JSONB column behaves like the index at the back of a textbook — keys point directly to the rows that contain them. So you can do this:</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">SELECT</span> <span class="n">id</span><span class="p">,</span> <span class="n">payload</span><span class="o">-&gt;&gt;</span><span class="s1">'customer_id'</span>
+<span class="k">FROM</span> <span class="n">events</span>
+<span class="k">WHERE</span> <span class="n">payload</span> <span class="o">@&gt;</span> <span class="s1">'{"type": "checkout_completed"}'</span>
+  <span class="k">AND</span> <span class="n">received</span> <span class="o">&gt;</span> <span class="n">now</span><span class="p">()</span> <span class="o">-</span> <span class="n">interval</span> <span class="s1">'7 days'</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>…and join it against your normal relational tables in the same query, in the same transaction. You get the schema flexibility of a document store without giving up referential integrity. Most “we need MongoDB” projects I’ve seen would have been perfectly happy with this.</p>
+
+<p><img src="/assets/images/postgres-jsonb-gin.png" alt="JSONB documents being indexed by a GIN tree" /></p>
+
+<hr />
+
+<h2 id="background-jobs-for-update-skip-locked">Background jobs: <code class="language-plaintext highlighter-rouge">FOR UPDATE SKIP LOCKED</code></h2>
+
+<p>This one’s a little hidden gem. People reach for Redis or RabbitMQ for a job queue because “a SQL queue will deadlock.” That was true 15 years ago. It hasn’t been for a long time.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">WITH</span> <span class="n">next_job</span> <span class="k">AS</span> <span class="p">(</span>
+    <span class="k">SELECT</span> <span class="n">id</span>
+    <span class="k">FROM</span> <span class="n">jobs</span>
+    <span class="k">WHERE</span> <span class="n">status</span> <span class="o">=</span> <span class="s1">'pending'</span>
+    <span class="k">ORDER</span> <span class="k">BY</span> <span class="n">created_at</span>
+    <span class="k">LIMIT</span> <span class="mi">1</span>
+    <span class="k">FOR</span> <span class="k">UPDATE</span> <span class="n">SKIP</span> <span class="n">LOCKED</span>
+<span class="p">)</span>
+<span class="k">UPDATE</span> <span class="n">jobs</span>
+<span class="k">SET</span> <span class="n">status</span> <span class="o">=</span> <span class="s1">'running'</span><span class="p">,</span> <span class="n">started_at</span> <span class="o">=</span> <span class="n">now</span><span class="p">()</span>
+<span class="k">FROM</span> <span class="n">next_job</span>
+<span class="k">WHERE</span> <span class="n">jobs</span><span class="p">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">next_job</span><span class="p">.</span><span class="n">id</span>
+<span class="n">RETURNING</span> <span class="n">jobs</span><span class="p">.</span><span class="o">*</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">SKIP LOCKED</code> tells Postgres: grab the first available row, lock it, and if you hit a row another worker already has — don’t wait, just skip it. The result is a wait-free worker pool sitting on top of a plain table. I’ve run systems doing thousands of jobs per second this way. Operationally it’s lovely: jobs are just rows you can <code class="language-plaintext highlighter-rouge">SELECT</code>, retry, audit, and back up like anything else.</p>
+
+<p>If you need a queue and you already have Postgres, you probably don’t need another piece of infrastructure.</p>
+
+<hr />
+
+<h2 id="full-text-search">Full-text search</h2>
+
+<p>You don’t need Elasticsearch to power a search bar. You might if you’re indexing the New York Times archive, but for the search field on your SaaS dashboard? <code class="language-plaintext highlighter-rouge">tsvector</code> and <code class="language-plaintext highlighter-rouge">tsquery</code> are right there.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">ALTER</span> <span class="k">TABLE</span> <span class="n">articles</span>
+<span class="k">ADD</span> <span class="k">COLUMN</span> <span class="n">search_doc</span> <span class="n">tsvector</span>
+<span class="k">GENERATED</span> <span class="n">ALWAYS</span> <span class="k">AS</span> <span class="p">(</span>
+    <span class="n">to_tsvector</span><span class="p">(</span><span class="s1">'english'</span><span class="p">,</span> <span class="n">coalesce</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="s1">''</span><span class="p">)</span> <span class="o">||</span> <span class="s1">' '</span> <span class="o">||</span> <span class="n">coalesce</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="s1">''</span><span class="p">))</span>
+<span class="p">)</span> <span class="n">STORED</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">articles_search_idx</span> <span class="k">ON</span> <span class="n">articles</span> <span class="k">USING</span> <span class="n">GIN</span> <span class="p">(</span><span class="n">search_doc</span><span class="p">);</span>
+
+<span class="k">SELECT</span> <span class="n">id</span><span class="p">,</span> <span class="n">title</span>
+<span class="k">FROM</span> <span class="n">articles</span>
+<span class="k">WHERE</span> <span class="n">search_doc</span> <span class="o">@@</span> <span class="n">plainto_tsquery</span><span class="p">(</span><span class="s1">'english'</span><span class="p">,</span> <span class="s1">'postgres performance'</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>Postgres handles stemming (so “running” matches “run”), stop words, and ranking. Add the <code class="language-plaintext highlighter-rouge">pg_trgm</code> extension and you get fuzzy matching that survives typos — useful when a user searches for “postgresss” instead of “postgres.” For 90% of in-app search use cases, this is more than enough, and it lives next to your data, in the same transaction, with the same backup story.</p>
+
+<hr />
+
+<h2 id="vector-search-for-ai-features">Vector search for AI features</h2>
+
+<p>If you’re shipping an AI feature, the temptation is to drop in a hosted vector database. Fine for prototypes — painful in production, because now you have a “hybrid search problem”: you want documents that are <em>semantically</em> similar to a query, but only the ones owned by the current user, only from the last 30 days, only in this project. Doing that across two systems over the network is slow, expensive, and ugly.</p>
+
+<p><code class="language-plaintext highlighter-rouge">pgvector</code> gives you vectors as a native column type, plus HNSW indexes for approximate nearest neighbor search:</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="n">EXTENSION</span> <span class="n">vector</span><span class="p">;</span>
+
+<span class="k">ALTER</span> <span class="k">TABLE</span> <span class="n">documents</span> <span class="k">ADD</span> <span class="k">COLUMN</span> <span class="n">embedding</span> <span class="n">vector</span><span class="p">(</span><span class="mi">1536</span><span class="p">);</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">documents_embedding_hnsw</span>
+<span class="k">ON</span> <span class="n">documents</span> <span class="k">USING</span> <span class="n">hnsw</span> <span class="p">(</span><span class="n">embedding</span> <span class="n">vector_cosine_ops</span><span class="p">);</span>
+
+<span class="k">SELECT</span> <span class="n">id</span><span class="p">,</span> <span class="n">title</span>
+<span class="k">FROM</span> <span class="n">documents</span>
+<span class="k">WHERE</span> <span class="n">owner_id</span> <span class="o">=</span> <span class="err">$</span><span class="mi">1</span>
+  <span class="k">AND</span> <span class="n">created_at</span> <span class="o">&gt;</span> <span class="n">now</span><span class="p">()</span> <span class="o">-</span> <span class="n">interval</span> <span class="s1">'30 days'</span>
+<span class="k">ORDER</span> <span class="k">BY</span> <span class="n">embedding</span> <span class="o">&lt;=&gt;</span> <span class="err">$</span><span class="mi">2</span>
+<span class="k">LIMIT</span> <span class="mi">10</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>That’s the whole hybrid search problem solved with a single query. Your vector data sits next to your relational data, and your row-level security policies apply to both at once.</p>
+
+<p><img src="/assets/images/postgres-toolbox.png" alt="A toolbox labeled PostgreSQL with various database-shaped tools inside" /></p>
+
+<hr />
+
+<h2 id="geospatial-postgis">Geospatial: PostGIS</h2>
+
+<p>If you do anything with maps or routing, this isn’t even a “Postgres can do it too” situation. PostGIS <em>is</em> the industry standard. It has been for years.</p>
+
+<p>The GiST index is the trick: it draws bounding boxes around your geometries and rejects the obvious non-matches before doing any expensive geometric math. “All coffee shops within this polygon” goes from a server-melting query to milliseconds.</p>
+
+<p>I’ve seen teams adopt commercial GIS systems that, under the hood, were running PostGIS the whole time.</p>
+
+<hr />
+
+<h2 id="time-series-with-brin-and-partitioning">Time-series with BRIN and partitioning</h2>
+
+<p>Telemetry, logs, IoT events — the usual reflex is “we need a time-series database.” Often you don’t. Postgres has declarative partitioning, and for time-ordered data the BRIN (Block Range Index) is a serious power tool.</p>
+
+<p>A B-tree index stores an entry for every row. A BRIN index stores the min and max value for each block of data on disk. For sequentially-inserted time-series data, that’s all you need — when you query a range, Postgres skips entire physical chunks of the table that can’t possibly contain matching rows.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">events_received_brin</span>
+<span class="k">ON</span> <span class="n">events</span> <span class="k">USING</span> <span class="n">BRIN</span> <span class="p">(</span><span class="n">received</span><span class="p">)</span>
+<span class="k">WITH</span> <span class="p">(</span><span class="n">pages_per_range</span> <span class="o">=</span> <span class="mi">128</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>Tiny index, huge table, very fast range scans. Pair it with monthly or daily partitions and you have something that comfortably handles billions of rows for most “I need a TSDB” workloads. If you cross into TimescaleDB territory, that’s also just an extension on top of Postgres — same engine, same tools.</p>
+
+<hr />
+
+<h2 id="dashboards-materialized-views-not-snowflake">Dashboards: materialized views, not Snowflake</h2>
+
+<p>A standard view re-runs its query every time. A materialized view runs the heavy query once and stores the result on disk. For dashboards that aggregate over a lot of data, this is the difference between “snappy” and “the database is on fire.”</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="n">MATERIALIZED</span> <span class="k">VIEW</span> <span class="n">daily_sales</span> <span class="k">AS</span>
+<span class="k">SELECT</span> <span class="n">date_trunc</span><span class="p">(</span><span class="s1">'day'</span><span class="p">,</span> <span class="n">occurred_at</span><span class="p">)</span> <span class="k">AS</span> <span class="k">day</span><span class="p">,</span>
+       <span class="n">region</span><span class="p">,</span>
+       <span class="k">sum</span><span class="p">(</span><span class="n">amount</span><span class="p">)</span> <span class="k">AS</span> <span class="n">total</span>
+<span class="k">FROM</span> <span class="n">sales</span>
+<span class="k">GROUP</span> <span class="k">BY</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">UNIQUE</span> <span class="k">INDEX</span> <span class="n">daily_sales_day_region</span> <span class="k">ON</span> <span class="n">daily_sales</span> <span class="p">(</span><span class="k">day</span><span class="p">,</span> <span class="n">region</span><span class="p">);</span>
+
+<span class="n">REFRESH</span> <span class="n">MATERIALIZED</span> <span class="k">VIEW</span> <span class="n">CONCURRENTLY</span> <span class="n">daily_sales</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">CONCURRENTLY</code> is the magic word — it refreshes in the background without locking out readers. Most “we need a data warehouse” stories I’ve heard could have started with this and grown into something heavier only if it actually became necessary.</p>
+
+<hr />
+
+<h2 id="the-api-layer-postgrest-pg_graphql">The API layer: PostgREST, PG_GraphQL</h2>
+
+<p>This one’s more controversial, but worth a mention. Tools like <a href="https://postgrest.org/">PostgREST</a> and the <code class="language-plaintext highlighter-rouge">pg_graphql</code> extension can generate a fully working REST or GraphQL API directly from your schema. Combine that with row-level security policies and a JWT-based auth layer, and your “backend” can shrink to a handful of SQL files.</p>
+
+<p>I wouldn’t build a full product this way, but for internal tools, admin panels, and prototypes, it removes an absurd amount of boilerplate.</p>
+
+<hr />
+
+<h2 id="when-not-to-do-this">When <em>not</em> to do this</h2>
+
+<p>Here’s the honest part. Postgres scales beautifully vertically — bigger box, faster disks, you’ll get a long way. It scales much less gracefully horizontally. If you genuinely need:</p>
+
+<ul>
+  <li>millions of writes per second across a sharded cluster,</li>
+  <li>sub-millisecond in-memory caches for huge concurrent loads,</li>
+  <li>globally distributed multi-region active-active writes,</li>
+</ul>
+
+<p>…then you need the specialized tools. That’s fine. But “fine” applies to a much smaller number of teams than the architecture-Twitter discourse would have you believe. Most products live and die long before they hit those limits.</p>
+
+<p>The other place to be careful: don’t pile every workload onto a single Postgres instance and then act surprised when your OLTP traffic slows down because someone is also running a 12-hour analytical query on it. Split workloads by replica or by database when it matters.</p>
+
+<hr />
+
+<h2 id="the-actual-takeaway">The actual takeaway</h2>
+
+<p>The interesting question isn’t “can Postgres replace everything?” It can’t, and it shouldn’t try.</p>
+
+<p>The interesting question is: <em>for the next piece of infrastructure I’m about to add to my stack, do I actually need it, or am I just out of practice with Postgres?</em> In my experience, the answer is “I’m out of practice” about half the time. The other half, you reach for the specialized tool with a clear conscience and a much simpler core.</p>
+
+<p>Fewer moving parts means fewer incidents, fewer cloud bills, and fewer phone calls at 2 a.m. That’s worth a lot.</p>
+
+<hr />
+
+<p><em>I work with databases for a living — mostly SQL Server in operations work, Postgres in product work. If you’ve got a stack you’re trying to simplify (or a Postgres performance problem that’s haunting you), I’m easy to find on <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

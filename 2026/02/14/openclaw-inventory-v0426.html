@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>OpenClaw Inventory Platform v0.4.26 - Screen Sharing, Live View & Auto-Remediation — Benedikt Schackenberg</title>
+  <meta name="description" content="Enterprise endpoint management is getting real">
+  <link rel="canonical" href="https://schackenberg.com/2026/02/14/openclaw-inventory-v0426.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>OpenClaw Inventory Platform v0.4.26 - Screen Sharing, Live View & Auto-Remediation</h1>
+  <p class="subtitle">Enterprise endpoint management is getting real</p>
+  <div class="meta">
+    <time>February 14, 2026</time>
+    
+    
+      <br>
+      <span class="tag">openclaw</span><span class="tag">inventory</span><span class="tag">windows</span><span class="tag">endpoint-management</span><span class="tag">security</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>After weeks of intensive development, the OpenClaw Inventory Platform has reached a major milestone with <strong>v0.4.26</strong>. What started as a simple Windows agent has evolved into a comprehensive endpoint management solution with real-time monitoring, security automation, and remote capabilities.</p>
+
+<h2 id="️-screen-sharing-e17">🖥️ Screen Sharing (E17)</h2>
+
+<p>The most exciting new feature is <strong>real-time screen sharing</strong>. You can now view any managed endpoint’s screen directly from the web UI:</p>
+
+<ul>
+  <li><strong>WebSocket-based streaming</strong> for low-latency viewing</li>
+  <li><strong>Quality controls</strong> - adjust JPEG quality on the fly</li>
+  <li><strong>Multi-monitor support</strong> - select which display to view</li>
+  <li><strong>Secure by default</strong> - API key authentication required</li>
+</ul>
+
+<p>No VNC installation needed. No firewall rules to configure. Just click “Screen” on any online node and you’re in.</p>
+
+<h2 id="-live-view-dashboard-e16">📊 Live View Dashboard (E16)</h2>
+
+<p>Real-time system monitoring via Server-Sent Events (SSE):</p>
+
+<ul>
+  <li><strong>Live Performance Graphs</strong> - CPU, RAM, Disk I/O, Network</li>
+  <li><strong>Process List</strong> - See running processes in real-time</li>
+  <li><strong>Network Connections</strong> - Active TCP/UDP connections</li>
+  <li><strong>Event Log Stream</strong> - Windows events as they happen</li>
+</ul>
+
+<p>The Live View automatically reconnects if the connection drops and shows a clear “Live” indicator when streaming.</p>
+
+<h2 id="-auto-remediation-e14">🔧 Auto-Remediation (E14)</h2>
+
+<p>Security automation that actually works:</p>
+
+<ul>
+  <li><strong>Vulnerability Detection</strong> → Automatic Fix</li>
+  <li><strong>Winget + Chocolatey</strong> - Uses winget first, falls back to Chocolatey if needed</li>
+  <li><strong>Auto-installs Chocolatey</strong> if missing on the endpoint</li>
+  <li><strong>Package mapping</strong> - Knows that “Google Chrome” = “googlechrome” in Chocolatey</li>
+  <li><strong>Approval workflows</strong> - Optional human approval for critical systems</li>
+</ul>
+
+<p>Current stats from my production environment:</p>
+<ul>
+  <li>51 successful remediations</li>
+  <li>149 failed (mostly Chocolatey not installed - now auto-fixed!)</li>
+  <li>20 running</li>
+  <li>3 active remediation packages</li>
+</ul>
+
+<h2 id="-hardware-fleet-dashboard-e15">🏭 Hardware Fleet Dashboard (E15)</h2>
+
+<p>Complete hardware inventory across your fleet:</p>
+
+<ul>
+  <li><strong>CPU Details</strong> - Model, cores, speed</li>
+  <li><strong>Memory</strong> - Total RAM, slots, speed</li>
+  <li><strong>Storage</strong> - All disks with SMART health data</li>
+  <li><strong>Physical health badges</strong> - Green/Yellow/Red status</li>
+</ul>
+
+<p>Export your entire fleet inventory to CSV with one click.</p>
+
+<h2 id="-zero-touch-enrollment-e10">🎫 Zero-Touch Enrollment (E10)</h2>
+
+<p>Deploy agents without manual configuration:</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># One-liner to install and auto-enroll</span><span class="w">
+</span><span class="n">irm</span><span class="w"> </span><span class="nx">https://raw.githubusercontent.com/BenediktSchackenberg/openclaw-windows-agent/main/Install-OpenClawAgent.ps1</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">iex</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The installer:</p>
+<ul>
+  <li>Downloads the latest release from GitHub</li>
+  <li>Verifies SHA256 hash</li>
+  <li>Installs as Windows Service</li>
+  <li>Auto-connects to your inventory server</li>
+</ul>
+
+<p>Enrollment tokens let you pre-authorize new devices.</p>
+
+<h2 id="-full-rbac-e8">🔐 Full RBAC (E8)</h2>
+
+<p>Enterprise-grade access control:</p>
+
+<ul>
+  <li><strong>4 Built-in Roles</strong> - Admin, Operator, Viewer, API</li>
+  <li><strong>JWT Authentication</strong> - Secure token-based auth</li>
+  <li><strong>API Keys</strong> - For automation and integrations</li>
+  <li><strong>Audit Logging</strong> - Every action is tracked</li>
+</ul>
+
+<h2 id="-sse-everywhere">📡 SSE Everywhere</h2>
+
+<p>Server-Sent Events power real-time updates across the platform:</p>
+
+<ul>
+  <li>Live View performance metrics</li>
+  <li>Remediation job status changes</li>
+  <li>Node online/offline status</li>
+</ul>
+
+<p>No more refreshing pages. Data flows to you.</p>
+
+<h2 id="the-stack">The Stack</h2>
+
+<p><strong>Backend:</strong></p>
+<ul>
+  <li>Python FastAPI</li>
+  <li>PostgreSQL 16 + TimescaleDB</li>
+  <li>asyncpg for async database access</li>
+</ul>
+
+<p><strong>Frontend:</strong></p>
+<ul>
+  <li>Next.js 14 with App Router</li>
+  <li>Tailwind CSS + Lucide Icons</li>
+  <li>Real-time SSE integration</li>
+</ul>
+
+<p><strong>Agent:</strong></p>
+<ul>
+  <li>.NET 8 Windows Service</li>
+  <li>WMI for hardware inventory</li>
+  <li>Native screen capture APIs</li>
+</ul>
+
+<h2 id="whats-next">What’s Next?</h2>
+
+<ul>
+  <li><strong>Linux Agent</strong> - Already in progress</li>
+  <li><strong>macOS Support</strong> - On the roadmap</li>
+  <li><strong>Patch Tuesday automation</strong> - Deploy Windows updates fleet-wide</li>
+  <li><strong>Compliance reporting</strong> - CIS benchmarks</li>
+</ul>
+
+<h2 id="try-it-out">Try It Out</h2>
+
+<p>The entire platform is open source:</p>
+
+<ul>
+  <li>🔗 <a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent">GitHub: openclaw-windows-agent</a></li>
+  <li>📚 <a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent/wiki">Wiki Documentation</a></li>
+</ul>
+
+<p>Current version: <strong>v0.4.26</strong></p>
+
+<hr />
+
+<p><em>Built with <a href="https://github.com/openclaw/openclaw">OpenClaw</a> - Your personal AI assistant that actually ships code.</em> 🦞</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

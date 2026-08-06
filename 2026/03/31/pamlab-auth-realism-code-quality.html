@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>PAMlab: The Day I Fixed Everything That Wasn't Actually Broken (Until You Tested It) — Benedikt Schackenberg</title>
+  <meta name="description" content="Auth validation, webhook endpoints, async pipeline engine, and 124 green tests — one productive Monday.">
+  <link rel="canonical" href="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>PAMlab: The Day I Fixed Everything That Wasn't Actually Broken (Until You Tested It)</h1>
+  <p class="subtitle">Auth validation, webhook endpoints, async pipeline engine, and 124 green tests — one productive Monday.</p>
+  <div class="meta">
+    <time>March 31, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">pamlab</span><span class="tag">pam</span><span class="tag">fudo-pam</span><span class="tag">active-directory</span><span class="tag">matrix42-automation</span><span class="tag">matrix42-esm</span><span class="tag">servicenow</span><span class="tag">jira-service-management</span><span class="tag">bmc-remedy</span><span class="tag">security-automation</span><span class="tag">itsm-integration</span><span class="tag">access-management</span><span class="tag">privileged-access-management</span><span class="tag">webhook-automation</span><span class="tag">pipeline-engine</span><span class="tag">devops</span><span class="tag">open-source</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>You know that moment when your test suite is green, your README looks great, and then someone actually <em>uses</em> your project and finds that the login endpoint accepts literally any password?</p>
+
+<p>Yeah. That was my Monday morning.</p>
+
+<h2 id="the-problem-nobody-noticed">The Problem Nobody Noticed</h2>
+
+<p>PAMlab has been running for a while now — six mock APIs simulating Active Directory, Fudo PAM, Matrix42 ESM, ServiceNow, JSM, and BMC Remedy. The whole point is to build and test access management workflows without touching production. And it worked. Technically.</p>
+
+<p>But there was a catch. When I sat down to do a proper integration test — not just “does the endpoint return 200” but “does the <strong>security behavior</strong> make sense” — things fell apart fast.</p>
+
+<p>The Active Directory mock? You could bind with any password:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># This should fail. It didn't.</span>
+curl <span class="nt">-X</span> POST http://localhost:8445/api/ad/auth/bind <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"dn": "CN=Administrator,OU=Users,DC=corp,DC=local", "password": "totallyWrong"}'</span>
+
+<span class="c"># → 200 OK, here's your token. Come on in.</span>
+</code></pre></div></div>
+
+<p>Same story with the Remedy mock. <code class="language-plaintext highlighter-rouge">POST /api/jwt/login</code> with garbage credentials? Here’s a valid JWT, no questions asked.</p>
+
+<p>For a PAM sandbox — a project specifically about <strong>access management</strong> — that’s embarrassing. If your mock doesn’t reject bad passwords, every downstream integration test that depends on auth behavior is lying to you.</p>
+
+<h2 id="the-auth-fix">The Auth Fix</h2>
+
+<p>The fix itself was straightforward. AD bind now validates against a credential allowlist:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Wrong password → 401</span>
+curl <span class="nt">-s</span> <span class="nt">-w</span> <span class="s2">" [HTTP %{http_code}]"</span> <span class="nt">-X</span> POST http://localhost:8445/api/ad/auth/bind <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"dn": "CN=Administrator,OU=Users,DC=corp,DC=local", "password": "totallyWrong"}'</span>
+<span class="c"># → {"error":"Invalid credentials","message":"LDAP bind failed: wrong password"} [HTTP 401]</span>
+
+<span class="c"># Correct password → 200</span>
+curl <span class="nt">-s</span> <span class="nt">-w</span> <span class="s2">" [HTTP %{http_code}]"</span> <span class="nt">-X</span> POST http://localhost:8445/api/ad/auth/bind <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"dn": "CN=Administrator,OU=Users,DC=corp,DC=local", "password": "admin"}'</span>
+<span class="c"># → {"token":"...","bind_dn":"CN=Administrator,...","message":"Bind successful"} [HTTP 200]</span>
+</code></pre></div></div>
+
+<p>Basic Auth got the same treatment — both on the AD mock and the Remedy mock. The Remedy JWT endpoint now returns a proper <code class="language-plaintext highlighter-rouge">401 "Authentication failed: invalid password"</code> instead of handing out tokens like candy.</p>
+
+<p>It’s a mock, sure. But mocks that don’t enforce auth boundaries train you to write integrations that don’t handle auth failures. And that’s exactly the kind of bug that shows up at 3 AM in production.</p>
+
+<h2 id="the-missing-webhooks">The Missing Webhooks</h2>
+
+<p>While I was at it, I noticed two more gaps. Matrix42 and JSM both claim to support event-driven workflows in the README — but neither had webhook endpoints.</p>
+
+<p>Matrix42 webhook registration:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>curl <span class="nt">-s</span> <span class="nt">-X</span> POST http://localhost:8444/m42Services/api/webhooks <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span> <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"url": "http://example.com/hook", "events": ["ticket.created"]}'</span>
+<span class="c"># → 201, returns webhook ID + event subscription</span>
+</code></pre></div></div>
+
+<p>JSM got a similar treatment with <code class="language-plaintext highlighter-rouge">/rest/webhooks/1.0/webhook</code> — the standard Atlassian webhook path. Now you can actually test event-driven approval flows without pretending the webhook exists.</p>
+
+<h2 id="fudo-account-sync-the-silent-breaker">Fudo Account Sync: The Silent Breaker</h2>
+
+<p>This one was subtle. The Fudo PAM mock required a <code class="language-plaintext highlighter-rouge">server_id</code> when creating accounts. Makes sense in production — you need to know which server the account lives on. But in an onboarding pipeline, the first thing you do is create the account. You don’t necessarily have the server mapping yet.</p>
+
+<p>The fix: auto-assign the first available server when <code class="language-plaintext highlighter-rouge">server_id</code> is omitted. The pipeline keeps flowing, and the mapping can be refined later. Small change, big difference for anyone trying the onboarding demo.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># No server_id → auto-assigns to first available server</span>
+curl <span class="nt">-s</span> <span class="nt">-X</span> POST http://localhost:8443/api/v2/accounts <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span> <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"name": "new-account", "login": "testuser"}'</span>
+<span class="c"># → 201, server_id: "20000000-0000-0000-0000-000000000001"</span>
+</code></pre></div></div>
+
+<h2 id="the-code-quality-pass">The Code Quality Pass</h2>
+
+<p>Fixing bugs is satisfying. But the codebase had accumulated some debt that was bugging me.</p>
+
+<p><strong>The double exports.</strong> Every single <code class="language-plaintext highlighter-rouge">server.js</code> — all seven of them — ended with:</p>
+
+<div class="language-js highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">module</span><span class="p">.</span><span class="nx">exports</span> <span class="o">=</span> <span class="nx">app</span><span class="p">;</span>
+
+<span class="nx">module</span><span class="p">.</span><span class="nx">exports</span> <span class="o">=</span> <span class="nx">app</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>Harmless, but it screams “nobody reviewed this.” Gone now.</p>
+
+<p><strong>Compressed server files.</strong> The Express app setup was crammed into as few lines as possible. Health endpoints were one-liners. No section comments. Reading a server.js felt like decoding morse code. I reformatted all of them with consistent sections:</p>
+
+<div class="language-js highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// --- Middleware ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">cors</span><span class="p">());</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">express</span><span class="p">.</span><span class="nx">json</span><span class="p">());</span>
+
+<span class="c1">// --- Public Routes ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="dl">'</span><span class="s1">/api/ad/auth</span><span class="dl">'</span><span class="p">,</span> <span class="nx">require</span><span class="p">(</span><span class="dl">'</span><span class="s1">./routes/auth</span><span class="dl">'</span><span class="p">));</span>
+
+<span class="c1">// --- Protected Routes ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="dl">'</span><span class="s1">/api/ad/users</span><span class="dl">'</span><span class="p">,</span> <span class="nx">authMiddleware</span><span class="p">,</span> <span class="nx">require</span><span class="p">(</span><span class="dl">'</span><span class="s1">./routes/users</span><span class="dl">'</span><span class="p">));</span>
+
+<span class="c1">// --- Health &amp; Admin ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="dl">'</span><span class="s1">/health</span><span class="dl">'</span><span class="p">,</span> <span class="p">(</span><span class="nx">req</span><span class="p">,</span> <span class="nx">res</span><span class="p">)</span> <span class="o">=&gt;</span> <span class="p">{</span>
+  <span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="p">({</span> <span class="na">status</span><span class="p">:</span> <span class="dl">'</span><span class="s1">ok</span><span class="dl">'</span><span class="p">,</span> <span class="na">service</span><span class="p">:</span> <span class="dl">'</span><span class="s1">ad-mock-api</span><span class="dl">'</span><span class="p">,</span> <span class="na">domain</span><span class="p">:</span> <span class="dl">'</span><span class="s1">corp.local</span><span class="dl">'</span> <span class="p">});</span>
+<span class="p">});</span>
+</code></pre></div></div>
+
+<p><strong>The pipeline engine.</strong> This one was worse. Synchronous file reads everywhere — <code class="language-plaintext highlighter-rouge">fs.readFileSync</code> in async handlers, <code class="language-plaintext highlighter-rouge">fs.existsSync</code> before every read, <code class="language-plaintext highlighter-rouge">fs.readdirSync</code> for listing pipelines. In a web server. Serving API requests.</p>
+
+<p>Converted everything to <code class="language-plaintext highlighter-rouge">fs.promises.*</code> with proper async/await. Added input validation (the pipeline runner would happily try to execute <code class="language-plaintext highlighter-rouge">undefined</code>). Added structured JSON logging instead of bare <code class="language-plaintext highlighter-rouge">console.log</code>.</p>
+
+<p><strong>Prettier + ESLint.</strong> Added <code class="language-plaintext highlighter-rouge">.prettierrc.json</code> and <code class="language-plaintext highlighter-rouge">.eslintrc.json</code> to the repo root. Ran Prettier across all 115 source files. Now <code class="language-plaintext highlighter-rouge">npm run format</code> and <code class="language-plaintext highlighter-rouge">npm run lint</code> work from the project root.</p>
+
+<h2 id="the-matrix42-fragment-api">The Matrix42 Fragment API</h2>
+
+<p>This was a documentation problem that became a code problem. The Matrix42 mock had fragments — data objects organized by data definition name. You could create them, read them by ID, update them. But:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">GET /api/data/fragments/:ddName</code> (without an ID) → 404. No way to list fragments.</li>
+  <li><code class="language-plaintext highlighter-rouge">DELETE /api/data/fragments/:ddName/:fragmentId</code> → didn’t exist.</li>
+</ul>
+
+<p>So CRUD was missing the L and the D. Added both:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># List all fragments for a data definition</span>
+curl <span class="nt">-s</span> http://localhost:8444/m42Services/api/data/fragments/SPSUserClassBase <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span> | jq <span class="s1">'.items | length'</span>
+<span class="c"># → 10</span>
+
+<span class="c"># Delete a specific fragment</span>
+curl <span class="nt">-s</span> <span class="nt">-X</span> DELETE http://localhost:8444/m42Services/api/data/fragments/SPSUserClassBase/some-id <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span>
+<span class="c"># → 204 No Content</span>
+</code></pre></div></div>
+
+<h2 id="the-smoke-test">The Smoke Test</h2>
+
+<p>I wrote <code class="language-plaintext highlighter-rouge">scripts/smoke-test.sh</code> — one script that tests the complete onboarding path:</p>
+
+<ol>
+  <li>Health checks on all 6 services</li>
+  <li>AD auth (valid + invalid credentials)</li>
+  <li>Remedy auth (valid + invalid)</li>
+  <li>Matrix42 ticket creation</li>
+  <li>AD user creation + group assignment</li>
+  <li>Fudo account creation (without server_id)</li>
+  <li>Matrix42 webhook registration</li>
+  <li>JSM webhook registration</li>
+  <li>Pipeline dry-run</li>
+</ol>
+
+<p>Each step prints <code class="language-plaintext highlighter-rouge">[PASS]</code> or <code class="language-plaintext highlighter-rouge">[FAIL]</code>. Exit code 0 means everything works. CI-ready.</p>
+
+<h2 id="the-readme-restructure">The README Restructure</h2>
+
+<p>The README got feedback that it was too dense up front. Fair point — the first thing you saw was a 9-row system table, a “Problem” section, and a “Solution” section, before you even got to <code class="language-plaintext highlighter-rouge">docker-compose up</code>.</p>
+
+<p>Restructured it: <strong>TL;DR → Getting Started → Minimal Quickstart → Architecture</strong>. The system table moved below the quick start. Added a “Minimal Quickstart” section that goes from zero to working in three curl commands (Matrix42 ticket → AD user → group assignment). CyberArk is now clearly marked as optional.</p>
+
+<p>Also added a “Mock API Realism” section. Because this is a sandbox, not a production clone, and that should be obvious to anyone evaluating it.</p>
+
+<h2 id="the-numbers">The Numbers</h2>
+
+<p>Before today:</p>
+<ul>
+  <li>82 tests passing, 8 failing, 8 warnings</li>
+  <li>Auth validation: non-existent</li>
+  <li>Webhooks: missing</li>
+  <li>Code style: inconsistent</li>
+</ul>
+
+<p>After today:</p>
+<ul>
+  <li><strong>124 tests passing, 0 failing, 0 warnings</strong></li>
+  <li>Auth rejects invalid credentials across all services</li>
+  <li>Webhooks work for Matrix42 and JSM</li>
+  <li>Prettier + ESLint across the entire codebase</li>
+  <li>One-command smoke test for the full onboarding path</li>
+</ul>
+
+<h2 id="what-i-learned">What I Learned</h2>
+
+<p>Mock APIs are deceptively easy to get wrong. The happy path works from day one — but the error paths, the auth validation, the edge cases in CRUD operations? Those are what make a sandbox actually useful for development.</p>
+
+<p>If your mock accepts any password, your integration code will never handle auth failures. If your mock doesn’t have webhooks, your event-driven workflows are built on assumptions. If your test report has warnings that you’ve been ignoring, your quality story has holes.</p>
+
+<p>Today was about closing those holes. Not glamorous, but the kind of work that separates a demo from a tool.</p>
+
+<hr />
+
+<p><em>PAMlab is open source under Apache 2.0: <a href="https://github.com/BenediktSchackenberg/PAMlab">github.com/BenediktSchackenberg/PAMlab</a></em></p>
+
+<p><em>Previous posts: <a href="/2026/03/26/pamlab-dev-sandbox.html">Introducing PAMlab</a> · <a href="/2026/03/28/pamlab-studio-v2.html">PAMlab Studio V2</a></em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

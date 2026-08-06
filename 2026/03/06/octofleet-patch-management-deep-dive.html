@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>How Octofleet Patches Windows Servers — From Catalog to Kernel Reboot 🩹 — Benedikt Schackenberg</title>
+  <meta name="description" content="A deep dive into our WSUS-free patch orchestration engine: rings, deployments, and a .NET agent that talks to Windows Update">
+  <link rel="canonical" href="https://schackenberg.com/2026/03/06/octofleet-patch-management-deep-dive.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>How Octofleet Patches Windows Servers — From Catalog to Kernel Reboot 🩹</h1>
+  <p class="subtitle">A deep dive into our WSUS-free patch orchestration engine: rings, deployments, and a .NET agent that talks to Windows Update</p>
+  <div class="meta">
+    <time>March 06, 2026</time>
+    
+    
+      <br>
+      <span class="tag">octofleet</span><span class="tag">patching</span><span class="tag">windows-update</span><span class="tag">wsus</span><span class="tag">endpoint-management</span><span class="tag">dotnet</span><span class="tag">devops</span><span class="tag">security</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>Let’s talk about one of those problems that every Windows admin knows and loves: <strong>patching servers without losing your sanity</strong> 🧠</p>
+
+<p>WSUS has been the go-to for decades, but let’s be honest — it’s showing its age. The UI looks like it was designed during the Windows XP era (because it was), GPO-based targeting feels like wrestling an octopus 🐙, and if you’ve ever debugged a WSUS sync failure at 2 AM… you know.</p>
+
+<p>So we built our own. From scratch. Here’s how Octofleet patches a Windows fleet without WSUS, without Intune, without any Microsoft infrastructure at all.</p>
+
+<hr />
+
+<h2 id="️-the-architecture-four-moving-pieces">🏗️ The Architecture: Four Moving Pieces</h2>
+
+<p>Octofleet’s patch management has four main components working together:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌─────────────────────────────────────────────┐
+│              Octofleet Server                │
+│  ┌─────────────┐  ┌──────────────────────┐  │
+│  │ Patch Catalog│  │ Deployment Engine    │  │
+│  │ (22 patches) │  │ (Rings → Jobs)       │  │
+│  └──────┬──────┘  └──────────┬───────────┘  │
+│         │                    │               │
+│  ┌──────┴──────┐  ┌─────────┴────────────┐  │
+│  │ Ring Manager │  │ Compliance Tracker   │  │
+│  │ (Groups)     │  │ (Results + Status)   │  │
+│  └─────────────┘  └──────────────────────┘  │
+└──────────────────────┬──────────────────────┘
+                       │ HTTP API
+        ┌──────────────┼──────────────┐
+        ▼              ▼              ▼
+   ┌─────────┐   ┌─────────┐   ┌─────────┐
+   │ Agent   │   │ Agent   │   │ Agent   │
+   │ Scanner │   │ Scanner │   │ Scanner │
+   │ + Inst. │   │ + Inst. │   │ + Inst. │
+   │ (WUA)   │   │ (WUA)   │   │ (WUA)   │
+   └─────────┘   └─────────┘   └─────────┘
+   SQLSERVER1     BALTASA       HYPERV02
+</code></pre></div></div>
+
+<p>Let me walk you through each piece.</p>
+
+<hr />
+
+<h2 id="-the-patch-catalog-your-single-source-of-truth">📦 The Patch Catalog: Your Single Source of Truth</h2>
+
+<p>Every patch starts its life in the <strong>Patch Catalog</strong>. This is a server-side database of all known Windows Updates across your fleet. Think of it as your personal Windows Update catalog, but without the 47 GB WSUS database.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">patch_catalog</span> <span class="p">(</span>
+    <span class="n">id</span> <span class="n">UUID</span> <span class="k">PRIMARY</span> <span class="k">KEY</span> <span class="k">DEFAULT</span> <span class="n">gen_random_uuid</span><span class="p">(),</span>
+    <span class="n">kb_id</span> <span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">title</span> <span class="nb">TEXT</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">severity</span> <span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">20</span><span class="p">),</span>        <span class="c1">-- critical, important, moderate, low</span>
+    <span class="n">category</span> <span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">50</span><span class="p">),</span>        <span class="c1">-- security, feature, driver, definition</span>
+    <span class="n">status</span> <span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span> <span class="k">DEFAULT</span> <span class="s1">'pending'</span><span class="p">,</span>  <span class="c1">-- pending, approved, excluded</span>
+    <span class="n">release_date</span> <span class="nb">TIMESTAMP</span><span class="p">,</span>
+    <span class="n">created_at</span> <span class="nb">TIMESTAMP</span> <span class="k">DEFAULT</span> <span class="n">NOW</span><span class="p">()</span>
+<span class="p">);</span>
+</code></pre></div></div>
+
+<p>Patches enter the catalog in two ways:</p>
+
+<ol>
+  <li><strong>Agent Discovery</strong> — The <code class="language-plaintext highlighter-rouge">PatchScanner</code> on each Windows agent scans for available updates using the Windows Update Agent (WUA) COM API and reports them back</li>
+  <li><strong>Manual Import</strong> — Admins can add specific KB articles they want to track</li>
+</ol>
+
+<p>Each patch has a status: <strong>pending</strong> (just discovered), <strong>approved</strong> (ready to deploy), or <strong>excluded</strong> (nah, we don’t want this one). That SQL Server CU2 you see as “Approved”? That means it’s cleared for deployment. The other patches sitting at “Pending”? They’re waiting for someone to say “go”.</p>
+
+<hr />
+
+<h2 id="-deployment-rings-because-you-dont-yolo-patch-production">🎯 Deployment Rings: Because You Don’t YOLO-Patch Production</h2>
+
+<p>Here’s where it gets fun. Instead of “deploy to all 500 servers and pray” (the WSUS classic), Octofleet uses <strong>deployment rings</strong>.</p>
+
+<p>A ring is basically: <strong>a patch + a group of nodes + a timeline</strong>.</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Ring: "SQL Servers"
+├── Group: "Sql Server" (contains SQLSERVER1)
+├── Schedule: Immediate
+└── Reboot Policy: no_reboot
+</code></pre></div></div>
+
+<p>The ring system lets you do phased rollouts:</p>
+
+<ol>
+  <li><strong>Ring 0 — Canary</strong>: Deploy to 1-2 test servers</li>
+  <li><strong>Ring 1 — Early Adopters</strong>: Expand to a dev/staging group</li>
+  <li><strong>Ring 2 — Production</strong>: Roll out to everyone</li>
+</ol>
+
+<p>Each ring is linked to a <strong>node group</strong>. Node groups are just collections of servers — you might have “SQL Servers”, “Domain Controllers”, “Web Servers”, etc. When you create a deployment, it targets a ring, which resolves to the nodes in that ring’s group.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">patch_rings</span> <span class="p">(</span>
+    <span class="n">id</span> <span class="n">UUID</span> <span class="k">PRIMARY</span> <span class="k">KEY</span> <span class="k">DEFAULT</span> <span class="n">gen_random_uuid</span><span class="p">(),</span>
+    <span class="n">name</span> <span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">100</span><span class="p">)</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">description</span> <span class="nb">TEXT</span><span class="p">,</span>
+    <span class="n">node_group_id</span> <span class="n">UUID</span> <span class="k">REFERENCES</span> <span class="n">node_groups</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
+    <span class="n">priority</span> <span class="nb">INTEGER</span> <span class="k">DEFAULT</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">created_at</span> <span class="nb">TIMESTAMP</span> <span class="k">DEFAULT</span> <span class="n">NOW</span><span class="p">()</span>
+<span class="p">);</span>
+</code></pre></div></div>
+
+<p>The important bit: <strong>rings don’t know about individual nodes</strong>. They know about groups. The node-to-group membership is managed separately. This means you can shuffle servers between groups without touching your deployment config.</p>
+
+<hr />
+
+<h2 id="-the-deployment-where-rubber-meets-road">🚀 The Deployment: Where Rubber Meets Road</h2>
+
+<p>When you click “New Deployment” in the UI, here’s what happens behind the scenes:</p>
+
+<h3 id="step-1-create-the-deployment-record">Step 1: Create the Deployment Record</h3>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="o">@</span><span class="n">router</span><span class="p">.</span><span class="n">post</span><span class="p">(</span><span class="s">"/api/v1/patches/deployments"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span> <span class="nf">create_patch_deployment</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+    <span class="c1"># Resolve which nodes are in the ring's group
+</span>    <span class="n">nodes</span> <span class="o">=</span> <span class="k">await</span> <span class="n">get_group_members</span><span class="p">(</span><span class="n">request</span><span class="p">.</span><span class="n">ring_id</span><span class="p">)</span>
+    
+    <span class="c1"># Create deployment record
+</span>    <span class="n">deployment</span> <span class="o">=</span> <span class="k">await</span> <span class="n">db</span><span class="p">.</span><span class="n">insert</span><span class="p">(</span><span class="s">"patch_deployments"</span><span class="p">,</span> <span class="p">{</span>
+        <span class="s">"patch_id"</span><span class="p">:</span> <span class="n">request</span><span class="p">.</span><span class="n">patch_id</span><span class="p">,</span>
+        <span class="s">"ring_id"</span><span class="p">:</span> <span class="n">request</span><span class="p">.</span><span class="n">ring_id</span><span class="p">,</span>
+        <span class="s">"status"</span><span class="p">:</span> <span class="s">"pending"</span><span class="p">,</span>
+        <span class="s">"reboot_policy"</span><span class="p">:</span> <span class="n">request</span><span class="p">.</span><span class="n">reboot_policy</span>  <span class="c1"># no_reboot | schedule | force
+</span>    <span class="p">})</span>
+</code></pre></div></div>
+
+<h3 id="step-2-create-jobs--job-instances">Step 2: Create Jobs + Job Instances</h3>
+
+<p>This is the clever part. The deployment doesn’t talk to agents directly. Instead, it creates <strong>jobs</strong> — the same job system used for scripts, package installs, and everything else:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code>    <span class="c1"># Create a job for this deployment
+</span>    <span class="n">job</span> <span class="o">=</span> <span class="k">await</span> <span class="n">db</span><span class="p">.</span><span class="n">insert</span><span class="p">(</span><span class="s">"jobs"</span><span class="p">,</span> <span class="p">{</span>
+        <span class="s">"name"</span><span class="p">:</span> <span class="sa">f</span><span class="s">"Patch: </span><span class="si">{</span><span class="n">patch</span><span class="p">.</span><span class="n">title</span><span class="si">}</span><span class="s">"</span><span class="p">,</span>
+        <span class="s">"command_type"</span><span class="p">:</span> <span class="s">"patch_install"</span><span class="p">,</span>
+        <span class="s">"target_type"</span><span class="p">:</span> <span class="s">"group"</span><span class="p">,</span>
+        <span class="s">"target_id"</span><span class="p">:</span> <span class="n">ring</span><span class="p">.</span><span class="n">node_group_id</span>
+    <span class="p">})</span>
+    
+    <span class="c1"># Create one job_instance per node in the group
+</span>    <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">:</span>
+        <span class="k">await</span> <span class="n">db</span><span class="p">.</span><span class="n">insert</span><span class="p">(</span><span class="s">"job_instances"</span><span class="p">,</span> <span class="p">{</span>
+            <span class="s">"job_id"</span><span class="p">:</span> <span class="n">job</span><span class="p">.</span><span class="nb">id</span><span class="p">,</span>
+            <span class="s">"node_id"</span><span class="p">:</span> <span class="n">node</span><span class="p">.</span><span class="nb">id</span><span class="p">,</span>
+            <span class="s">"status"</span><span class="p">:</span> <span class="s">"pending"</span>
+        <span class="p">})</span>
+</code></pre></div></div>
+
+<p>Each node in the ring gets its own <code class="language-plaintext highlighter-rouge">job_instance</code>. The agent polls for these on its regular interval.</p>
+
+<h3 id="step-3-agent-picks-up-the-job">Step 3: Agent Picks Up the Job</h3>
+
+<p>Every 30 seconds, the agent’s <code class="language-plaintext highlighter-rouge">JobPoller</code> calls:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>GET /api/v1/jobs/pending/win-sqlserver1
+</code></pre></div></div>
+
+<p>The backend looks up the node UUID from the hostname, finds pending job instances, and returns them. The response includes the <code class="language-plaintext highlighter-rouge">command_type: "patch_install"</code> and the <code class="language-plaintext highlighter-rouge">command_data</code> with the KB ID to install.</p>
+
+<p>But wait — there’s a sneaky problem here. The agent polls as <code class="language-plaintext highlighter-rouge">win-sqlserver1</code> (lowercase hostname with <code class="language-plaintext highlighter-rouge">win-</code> prefix), but <code class="language-plaintext highlighter-rouge">job_instances.node_id</code> stores UUIDs. So the backend has to do a hostname-to-UUID resolution:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1"># Agent sends hostname, we need the UUID
+</span><span class="n">node</span> <span class="o">=</span> <span class="k">await</span> <span class="n">db</span><span class="p">.</span><span class="n">fetchrow</span><span class="p">(</span>
+    <span class="s">"SELECT id FROM nodes WHERE LOWER(hostname) = $1 OR node_id = $1"</span><span class="p">,</span>
+    <span class="n">node_id</span><span class="p">.</span><span class="n">replace</span><span class="p">(</span><span class="s">"win-"</span><span class="p">,</span> <span class="s">""</span><span class="p">)</span>
+<span class="p">)</span>
+<span class="c1"># Then query job_instances with the UUID
+</span></code></pre></div></div>
+
+<p>This was one of those bugs that took us 6 separate commits to fully squash 😅</p>
+
+<hr />
+
+<h2 id="-the-agent-patchinstallercs">🔧 The Agent: PatchInstaller.cs</h2>
+
+<p>This is where the magic happens. The <code class="language-plaintext highlighter-rouge">PatchInstaller</code> is a .NET 8 class that talks directly to the <strong>Windows Update Agent COM API</strong>. No WSUS. No GPO. Just pure COM interop.</p>
+
+<p>Here’s the simplified flow:</p>
+
+<div class="language-csharp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">public</span> <span class="k">async</span> <span class="n">Task</span><span class="p">&lt;</span><span class="n">JobResult</span><span class="p">&gt;</span> <span class="nf">InstallPatch</span><span class="p">(</span><span class="kt">string</span> <span class="n">kbId</span><span class="p">,</span> <span class="kt">string</span> <span class="n">rebootPolicy</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="c1">// Step 1: Create an Update Session</span>
+    <span class="kt">var</span> <span class="n">session</span> <span class="p">=</span> <span class="k">new</span> <span class="nf">UpdateSession</span><span class="p">();</span>
+    <span class="kt">var</span> <span class="n">searcher</span> <span class="p">=</span> <span class="n">session</span><span class="p">.</span><span class="nf">CreateUpdateSearcher</span><span class="p">();</span>
+    
+    <span class="c1">// Step 2: Search for the specific KB</span>
+    <span class="kt">var</span> <span class="n">searchResult</span> <span class="p">=</span> <span class="n">searcher</span><span class="p">.</span><span class="nf">Search</span><span class="p">(</span><span class="s">$"IsInstalled=0 AND UpdateID='</span><span class="p">{</span><span class="n">kbId</span><span class="p">}</span><span class="s">'"</span><span class="p">);</span>
+    
+    <span class="k">if</span> <span class="p">(</span><span class="n">searchResult</span><span class="p">.</span><span class="n">Updates</span><span class="p">.</span><span class="n">Count</span> <span class="p">==</span> <span class="m">0</span><span class="p">)</span>
+    <span class="p">{</span>
+        <span class="c1">// KB not found or already installed</span>
+        <span class="k">return</span> <span class="n">JobResult</span><span class="p">.</span><span class="nf">Success</span><span class="p">(</span><span class="s">"Patch already installed or not applicable"</span><span class="p">);</span>
+    <span class="p">}</span>
+    
+    <span class="c1">// Step 3: Download the update</span>
+    <span class="kt">var</span> <span class="n">downloader</span> <span class="p">=</span> <span class="n">session</span><span class="p">.</span><span class="nf">CreateUpdateDownloader</span><span class="p">();</span>
+    <span class="n">downloader</span><span class="p">.</span><span class="n">Updates</span> <span class="p">=</span> <span class="n">searchResult</span><span class="p">.</span><span class="n">Updates</span><span class="p">;</span>
+    <span class="kt">var</span> <span class="n">downloadResult</span> <span class="p">=</span> <span class="n">downloader</span><span class="p">.</span><span class="nf">Download</span><span class="p">();</span>
+    
+    <span class="c1">// Step 4: Install the update</span>
+    <span class="kt">var</span> <span class="n">installer</span> <span class="p">=</span> <span class="n">session</span><span class="p">.</span><span class="nf">CreateUpdateInstaller</span><span class="p">();</span>
+    <span class="n">installer</span><span class="p">.</span><span class="n">Updates</span> <span class="p">=</span> <span class="n">searchResult</span><span class="p">.</span><span class="n">Updates</span><span class="p">;</span>
+    <span class="kt">var</span> <span class="n">installResult</span> <span class="p">=</span> <span class="n">installer</span><span class="p">.</span><span class="nf">Install</span><span class="p">();</span>
+    
+    <span class="c1">// Step 5: Handle reboot</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">installResult</span><span class="p">.</span><span class="n">RebootRequired</span><span class="p">)</span>
+    <span class="p">{</span>
+        <span class="k">switch</span> <span class="p">(</span><span class="n">rebootPolicy</span><span class="p">)</span>
+        <span class="p">{</span>
+            <span class="k">case</span> <span class="s">"no_reboot"</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">JobResult</span><span class="p">.</span><span class="nf">Success</span><span class="p">(</span><span class="s">"Installed - reboot pending"</span><span class="p">);</span>
+            <span class="k">case</span> <span class="s">"schedule"</span><span class="p">:</span>
+                <span class="nf">ScheduleReboot</span><span class="p">(</span><span class="n">TimeSpan</span><span class="p">.</span><span class="nf">FromHours</span><span class="p">(</span><span class="m">4</span><span class="p">));</span>
+                <span class="k">break</span><span class="p">;</span>
+            <span class="k">case</span> <span class="s">"force"</span><span class="p">:</span>
+                <span class="n">Process</span><span class="p">.</span><span class="nf">Start</span><span class="p">(</span><span class="s">"shutdown"</span><span class="p">,</span> <span class="s">"/r /t 60 /c \"Octofleet patch reboot\""</span><span class="p">);</span>
+                <span class="k">break</span><span class="p">;</span>
+        <span class="p">}</span>
+    <span class="p">}</span>
+    
+    <span class="k">return</span> <span class="n">JobResult</span><span class="p">.</span><span class="nf">Success</span><span class="p">(</span><span class="s">$"Installed </span><span class="p">{</span><span class="n">installResult</span><span class="p">.</span><span class="n">Updates</span><span class="p">.</span><span class="n">Count</span><span class="p">}</span><span class="s"> updates"</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>The WUA COM API is surprisingly powerful. It handles:</p>
+<ul>
+  <li><strong>Searching</strong> for specific updates by KB ID</li>
+  <li><strong>Downloading</strong> update packages (from Microsoft’s CDN, not from us)</li>
+  <li><strong>Installing</strong> with proper privilege escalation</li>
+  <li><strong>Reboot detection</strong> — knows if the update requires a restart</li>
+</ul>
+
+<h3 id="the-three-reboot-policies">The Three Reboot Policies</h3>
+
+<p>This was a design decision we thought about carefully:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Policy</th>
+      <th>Behavior</th>
+      <th>Use Case</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">no_reboot</code></td>
+      <td>Install only, never reboot</td>
+      <td>SQL Servers, DCs — schedule maintenance window manually</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">schedule</code></td>
+      <td>Reboot in 4 hours</td>
+      <td>General servers — gives time to drain connections</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">force</code></td>
+      <td>Reboot in 60 seconds with warning</td>
+      <td>Dev/test — just get it done</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>For our SQL Server CU2 deployment, we used <code class="language-plaintext highlighter-rouge">no_reboot</code> because… you don’t just reboot a production SQL Server. That’s a career-limiting move 💀</p>
+
+<hr />
+
+<h2 id="-the-scanner-how-agents-discover-patches">🔍 The Scanner: How Agents Discover Patches</h2>
+
+<p>Before you can deploy patches, you need to know what’s missing. That’s the <code class="language-plaintext highlighter-rouge">PatchScanner</code>’s job.</p>
+
+<p>Every 6 hours (configurable), each agent runs a WUA scan:</p>
+
+<div class="language-csharp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">public</span> <span class="k">class</span> <span class="nc">PatchScanner</span> <span class="p">:</span> <span class="n">BackgroundService</span>
+<span class="p">{</span>
+    <span class="k">private</span> <span class="k">const</span> <span class="kt">int</span> <span class="n">ScanIntervalHours</span> <span class="p">=</span> <span class="m">6</span><span class="p">;</span>
+    
+    <span class="k">protected</span> <span class="k">override</span> <span class="k">async</span> <span class="n">Task</span> <span class="nf">ExecuteAsync</span><span class="p">(</span><span class="n">CancellationToken</span> <span class="n">token</span><span class="p">)</span>
+    <span class="p">{</span>
+        <span class="k">while</span> <span class="p">(!</span><span class="n">token</span><span class="p">.</span><span class="n">IsCancellationRequested</span><span class="p">)</span>
+        <span class="p">{</span>
+            <span class="kt">var</span> <span class="n">session</span> <span class="p">=</span> <span class="k">new</span> <span class="nf">UpdateSession</span><span class="p">();</span>
+            <span class="kt">var</span> <span class="n">searcher</span> <span class="p">=</span> <span class="n">session</span><span class="p">.</span><span class="nf">CreateUpdateSearcher</span><span class="p">();</span>
+            
+            <span class="c1">// Find all missing updates</span>
+            <span class="kt">var</span> <span class="n">result</span> <span class="p">=</span> <span class="n">searcher</span><span class="p">.</span><span class="nf">Search</span><span class="p">(</span><span class="s">"IsInstalled=0"</span><span class="p">);</span>
+            
+            <span class="kt">var</span> <span class="n">patches</span> <span class="p">=</span> <span class="n">result</span><span class="p">.</span><span class="n">Updates</span><span class="p">.</span><span class="n">Cast</span><span class="p">&lt;</span><span class="n">IUpdate</span><span class="p">&gt;().</span><span class="nf">Select</span><span class="p">(</span><span class="n">u</span> <span class="p">=&gt;</span> <span class="k">new</span> <span class="p">{</span>
+                <span class="n">kb_id</span> <span class="p">=</span> <span class="n">u</span><span class="p">.</span><span class="n">KBArticleIDs</span><span class="p">[</span><span class="m">0</span><span class="p">],</span>
+                <span class="n">title</span> <span class="p">=</span> <span class="n">u</span><span class="p">.</span><span class="n">Title</span><span class="p">,</span>
+                <span class="n">severity</span> <span class="p">=</span> <span class="nf">MapSeverity</span><span class="p">(</span><span class="n">u</span><span class="p">.</span><span class="n">MsrcSeverity</span><span class="p">),</span>
+                <span class="n">category</span> <span class="p">=</span> <span class="n">u</span><span class="p">.</span><span class="n">Categories</span><span class="p">[</span><span class="m">0</span><span class="p">]?.</span><span class="n">Name</span> <span class="p">??</span> <span class="s">"other"</span>
+            <span class="p">});</span>
+            
+            <span class="c1">// Report to server</span>
+            <span class="k">await</span> <span class="nf">PostToApi</span><span class="p">(</span><span class="s">"/api/v1/patches/scan-results"</span><span class="p">,</span> <span class="n">patches</span><span class="p">);</span>
+            
+            <span class="k">await</span> <span class="n">Task</span><span class="p">.</span><span class="nf">Delay</span><span class="p">(</span><span class="n">TimeSpan</span><span class="p">.</span><span class="nf">FromHours</span><span class="p">(</span><span class="n">ScanIntervalHours</span><span class="p">),</span> <span class="n">token</span><span class="p">);</span>
+        <span class="p">}</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>The server receives the scan results and:</p>
+<ol>
+  <li>Adds new KBs to the <code class="language-plaintext highlighter-rouge">patch_catalog</code> (status: <code class="language-plaintext highlighter-rouge">pending</code>)</li>
+  <li>Updates the <code class="language-plaintext highlighter-rouge">patch_catalog_nodes</code> table (which node needs which patch)</li>
+  <li>Recalculates compliance percentages</li>
+</ol>
+
+<p>This means your catalog grows organically. You never have to manually import anything — the agents tell you what they’re missing.</p>
+
+<hr />
+
+<h2 id="-compliance-are-we-there-yet">📊 Compliance: Are We There Yet?</h2>
+
+<p>After deployments run, the compliance tracker tells you how you’re doing:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌──────────────────────────────────────────────────────┐
+│  Patch Management Dashboard                           │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌─────────┐ │
+│  │ Total: 22│ │Pending:68│ │ Compli-  │ │ Active  │ │
+│  │10 approv.│ │ 0 failed │ │ ance: 0% │ │ Deploy: │ │
+│  │          │ │          │ │ MTTP:N/A │ │   0     │ │
+│  └──────────┘ └──────────┘ └──────────┘ └─────────┘ │
+└──────────────────────────────────────────────────────┘
+</code></pre></div></div>
+
+<p><strong>MTTP</strong> (Mean Time To Patch) is calculated from the delta between a patch appearing in the catalog and it being successfully installed on all targeted nodes. It’s your fleet’s “patch velocity” metric.</p>
+
+<p>Compliance is per-node: <code class="language-plaintext highlighter-rouge">(installed_approved_patches / total_approved_patches) * 100</code>. A node at 100% has every approved patch installed. A node at 0% is… concerning.</p>
+
+<p>The deployment results are tracked per-node:</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">patch_deployment_results</span> <span class="p">(</span>
+    <span class="n">id</span> <span class="n">UUID</span> <span class="k">PRIMARY</span> <span class="k">KEY</span> <span class="k">DEFAULT</span> <span class="n">gen_random_uuid</span><span class="p">(),</span>
+    <span class="n">deployment_id</span> <span class="n">UUID</span> <span class="k">REFERENCES</span> <span class="n">patch_deployments</span><span class="p">(</span><span class="n">id</span><span class="p">),</span>
+    <span class="n">node_id</span> <span class="nb">TEXT</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">status</span> <span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span> <span class="k">DEFAULT</span> <span class="s1">'pending'</span><span class="p">,</span>
+    <span class="n">installed_at</span> <span class="nb">TIMESTAMP</span><span class="p">,</span>
+    <span class="n">reboot_required</span> <span class="nb">BOOLEAN</span> <span class="k">DEFAULT</span> <span class="k">FALSE</span><span class="p">,</span>
+    <span class="n">error_message</span> <span class="nb">TEXT</span>
+<span class="p">);</span>
+</code></pre></div></div>
+
+<hr />
+
+<h2 id="-the-config-that-broke-everything">🤯 The Config That Broke Everything</h2>
+
+<p>Fun story: when we first deployed the agent on SQLSERVER1, the <code class="language-plaintext highlighter-rouge">patch_install</code> job sat in <code class="language-plaintext highlighter-rouge">queued</code> forever. The agent was online, polling happily… but only for terminal commands, not jobs.</p>
+
+<p>Turns out the agent has <strong>two configuration domains</strong>:</p>
+
+<div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="p">{</span><span class="w">
+  </span><span class="nl">"GatewayUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://server:18789"</span><span class="p">,</span><span class="w">     </span><span class="err">//</span><span class="w"> </span><span class="err">For</span><span class="w"> </span><span class="err">remote</span><span class="w"> </span><span class="err">access</span><span class="w"> </span><span class="err">(terminal</span><span class="p">,</span><span class="w"> </span><span class="err">screen</span><span class="p">,</span><span class="w"> </span><span class="err">shell)</span><span class="w">
+  </span><span class="nl">"GatewayToken"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">,</span><span class="w">                   
+  </span><span class="nl">"InventoryApiUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://server:8080"</span><span class="p">,</span><span class="w">  </span><span class="err">//</span><span class="w"> </span><span class="err">For</span><span class="w"> </span><span class="err">inventory</span><span class="p">,</span><span class="w"> </span><span class="err">jobs</span><span class="p">,</span><span class="w"> </span><span class="err">patches</span><span class="p">,</span><span class="w"> </span><span class="err">remediation</span><span class="w">
+  </span><span class="nl">"InventoryApiKey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="w">                  
+</span><span class="p">}</span><span class="w">
+</span></code></pre></div></div>
+
+<p>If you only set the Gateway fields (which the installer does by default), you get remote access but <strong>no job polling, no patch scanning, no inventory push</strong>. The <code class="language-plaintext highlighter-rouge">JobPoller</code> explicitly checks for <code class="language-plaintext highlighter-rouge">InventoryApiUrl</code> before starting:</p>
+
+<div class="language-csharp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Wait for inventory config to be ready</span>
+<span class="k">while</span> <span class="p">(!</span><span class="n">stoppingToken</span><span class="p">.</span><span class="n">IsCancellationRequested</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="kt">var</span> <span class="n">config</span> <span class="p">=</span> <span class="n">ServiceConfig</span><span class="p">.</span><span class="nf">Load</span><span class="p">();</span>
+    <span class="k">if</span> <span class="p">(!</span><span class="kt">string</span><span class="p">.</span><span class="nf">IsNullOrEmpty</span><span class="p">(</span><span class="n">config</span><span class="p">.</span><span class="n">InventoryApiUrl</span><span class="p">)</span> 
+        <span class="p">&amp;&amp;</span> <span class="p">!</span><span class="kt">string</span><span class="p">.</span><span class="nf">IsNullOrEmpty</span><span class="p">(</span><span class="n">config</span><span class="p">.</span><span class="n">InventoryApiKey</span><span class="p">))</span>
+    <span class="p">{</span>
+        <span class="k">break</span><span class="p">;</span>  <span class="c1">// ✅ Config found, start polling</span>
+    <span class="p">}</span>
+    <span class="k">await</span> <span class="n">Task</span><span class="p">.</span><span class="nf">Delay</span><span class="p">(</span><span class="m">5000</span><span class="p">,</span> <span class="n">stoppingToken</span><span class="p">);</span>  <span class="c1">// 🔄 Keep waiting...</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>No <code class="language-plaintext highlighter-rouge">InventoryApiUrl</code>? The JobPoller sits in that loop forever, politely waiting. The terminal poller works fine because it uses the Gateway URL. Two different config paths, two different behaviors.</p>
+
+<p>We’ve since updated the <a href="https://github.com/BenediktSchackenberg/octofleet/blob/main/docs/AGENT-SETUP.md">Agent Setup Guide</a> to make this crystal clear. Both fields are marked as <strong>required</strong> now.</p>
+
+<hr />
+
+<h2 id="-why-not-just-use-wsus">🆚 Why Not Just Use WSUS?</h2>
+
+<p>Fair question. Here’s the honest comparison:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Feature</th>
+      <th>WSUS</th>
+      <th>Octofleet</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Setup</td>
+      <td>GPO + IIS + SQL Server</td>
+      <td>Docker Compose</td>
+    </tr>
+    <tr>
+      <td>Targeting</td>
+      <td>GPO-based (pain)</td>
+      <td>Group-based (clicks)</td>
+    </tr>
+    <tr>
+      <td>Approval</td>
+      <td>UI from 2006</td>
+      <td>Modern dark mode UI</td>
+    </tr>
+    <tr>
+      <td>Rings</td>
+      <td>Manual</td>
+      <td>Built-in phased rollout</td>
+    </tr>
+    <tr>
+      <td>Reboot Control</td>
+      <td>GPO</td>
+      <td>Per-deployment policy</td>
+    </tr>
+    <tr>
+      <td>Compliance</td>
+      <td>WSUS Reports</td>
+      <td>Real-time dashboard</td>
+    </tr>
+    <tr>
+      <td>Agent</td>
+      <td>Windows Update Client</td>
+      <td>Our own (.NET 8, 20MB)</td>
+    </tr>
+    <tr>
+      <td>Remediation</td>
+      <td>None</td>
+      <td>Auto-remediate vulns</td>
+    </tr>
+    <tr>
+      <td>3rd Party</td>
+      <td>Nope</td>
+      <td>Winget + custom scripts</td>
+    </tr>
+    <tr>
+      <td>Cost</td>
+      <td>Free (+ your sanity)</td>
+      <td>Free (+ your sanity stays)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The key difference: <strong>Octofleet patches are just another job type</strong>. The same infrastructure that runs scripts, installs packages, and remediates vulnerabilities also handles Windows Updates. One agent, one API, one dashboard.</p>
+
+<hr />
+
+<h2 id="️-whats-next">🛣️ What’s Next</h2>
+
+<p>We’re not done. The current patch system is solid for targeted deployments, but there’s more coming:</p>
+
+<ul>
+  <li><strong>Automatic approval rules</strong> — “Auto-approve all Critical security patches after 72h in Ring 0”</li>
+  <li><strong>Maintenance windows</strong> — “Only install between 02:00-06:00 UTC on Saturdays”</li>
+  <li><strong>Rollback detection</strong> — If a patch breaks something, flag it across the fleet</li>
+  <li><strong>Third-party patch catalog</strong> — Chrome, Firefox, Adobe, Java — everything through the same pipeline</li>
+  <li><strong>MTTP trending</strong> — Track your patching speed over time</li>
+</ul>
+
+<hr />
+
+<h2 id="-tldr">🎯 TL;DR</h2>
+
+<p>Octofleet’s patch management:</p>
+<ol>
+  <li><strong>Agents scan</strong> for missing updates via WUA COM API (every 6h)</li>
+  <li><strong>Catalog grows</strong> automatically from agent discoveries</li>
+  <li><strong>Admins approve/exclude</strong> patches in the web UI</li>
+  <li><strong>Deployments target rings</strong> (ring → group → nodes)</li>
+  <li><strong>Jobs are created</strong> per-node, picked up by agent’s JobPoller</li>
+  <li><strong>PatchInstaller</strong> uses WUA COM to download + install the specific KB</li>
+  <li><strong>Results flow back</strong> to update compliance and deployment status</li>
+</ol>
+
+<p>No WSUS. No GPO. No tears. Just HTTP, JSON, and a .NET agent that knows how to talk to Windows Update.</p>
+
+<p>The full source is on <a href="https://github.com/BenediktSchackenberg/octofleet">GitHub</a> — MIT licensed, as always. Star it if you think Windows patching shouldn’t require a PhD 🎓</p>
+
+<hr />
+
+<p><em>Got questions? Found a bug? <a href="https://github.com/BenediktSchackenberg/octofleet/issues">Open an issue</a> — we actually respond to those.</em> 🐙</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>About Me — Benedikt Schackenberg</title>
+  <meta name="description" content="25+ years in IT — specialized in databases, cloud, and high availability">
+  <link rel="canonical" href="https://schackenberg.com/about/">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" class="active">About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <div class="page-header">
+  <h1>About Me</h1>
+  <p class="subtitle">25+ years in IT — specialized in databases, cloud, and high availability</p>
+</div>
+
+<div class="content">
+  <h2 id="-hey-there">👋 Hey there</h2>
+
+<p>I’m Benedikt — a software engineer and database architect with 25+ years in IT, based in Germany. I specialize in <strong>Microsoft SQL Server</strong>, <strong>Azure Cloud</strong>, <strong>Performance Tuning</strong>, and <strong>High Availability</strong>. Currently building database infrastructure at <strong>University Medical Center Mainz</strong>. I love diving deep into tricky problems until everything just works.</p>
+
+<hr />
+
+<h2 id="-focus-areas">🔧 Focus Areas</h2>
+
+<ul>
+  <li>⚙️ <strong>Performance &amp; Troubleshooting</strong> — SQL Server optimization, query tuning, deadlock analysis</li>
+  <li>☁️ <strong>AlwaysOn &amp; High Availability</strong> — Cluster setup, failover, disaster recovery</li>
+  <li>🧱 <strong>Azure Data Services</strong> — Synapse, Data Factory, Fabric</li>
+  <li>🔄 <strong>Infrastructure as Code</strong> — Terraform, Ansible, automated deployments</li>
+  <li>🚀 <strong>CI/CD &amp; DevOps</strong> — GitLab, Azure DevOps, automated pipelines</li>
+  <li>🐳 <strong>Container Platforms</strong> — Kubernetes, Docker, orchestration</li>
+  <li>🔐 <strong>Data &amp; Security Architectures</strong> — in regulated environments</li>
+</ul>
+
+<hr />
+
+<h2 id="️-technical-skills">🛠️ Technical Skills</h2>
+
+<p><strong>Databases</strong></p>
+
+<p><img src="https://img.shields.io/badge/SQL_Server-CC2927?style=for-the-badge&amp;logo=microsoftsqlserver&amp;logoColor=white" alt="SQL Server" /> <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&amp;logo=postgresql&amp;logoColor=white" alt="PostgreSQL" /> <img src="https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&amp;logo=mongodb&amp;logoColor=white" alt="MongoDB" /> <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&amp;logo=mysql&amp;logoColor=white" alt="MySQL" /></p>
+
+<p><strong>Cloud</strong></p>
+
+<p><img src="https://img.shields.io/badge/Azure-0078D4?style=for-the-badge&amp;logo=microsoftazure&amp;logoColor=white" alt="Azure" /> <img src="https://img.shields.io/badge/GCP-4285F4?style=for-the-badge&amp;logo=googlecloud&amp;logoColor=white" alt="GCP" /> <img src="https://img.shields.io/badge/AWS-232F3E?style=for-the-badge&amp;logo=amazonwebservices&amp;logoColor=white" alt="AWS" /></p>
+
+<p><strong>Programming</strong></p>
+
+<p><img src="https://img.shields.io/badge/C%23-239120?style=for-the-badge&amp;logo=csharp&amp;logoColor=white" alt="C#" /> <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white" alt="Python" /> <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&amp;logo=typescript&amp;logoColor=white" alt="TypeScript" /> <img src="https://img.shields.io/badge/PowerShell-5391FE?style=for-the-badge&amp;logo=powershell&amp;logoColor=white" alt="PowerShell" /> <img src="https://img.shields.io/badge/T--SQL-CC2927?style=for-the-badge&amp;logo=microsoftsqlserver&amp;logoColor=white" alt="T--SQL" /></p>
+
+<p><strong>DevOps</strong></p>
+
+<p><img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white" alt="Docker" /> <img src="https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&amp;logo=kubernetes&amp;logoColor=white" alt="Kubernetes" /> <img src="https://img.shields.io/badge/Terraform-7B42BC?style=for-the-badge&amp;logo=terraform&amp;logoColor=white" alt="Terraform" /> <img src="https://img.shields.io/badge/Ansible-EE0000?style=for-the-badge&amp;logo=ansible&amp;logoColor=white" alt="Ansible" /></p>
+
+<p><strong>Monitoring</strong></p>
+
+<p><img src="https://img.shields.io/badge/PRTG-00B4E5?style=for-the-badge" alt="PRTG" /> <img src="https://img.shields.io/badge/Dynatrace-1496FF?style=for-the-badge&amp;logo=dynatrace&amp;logoColor=white" alt="Dynatrace" /> <img src="https://img.shields.io/badge/DBA_Dash-512BD4?style=for-the-badge" alt="DBA Dash" /></p>
+
+<hr />
+
+<h2 id="-certifications">🎓 Certifications</h2>
+
+<ul>
+  <li><strong>Microsoft Certified: Fabric Analytics Engineer Associate</strong> (2024)</li>
+  <li><strong>Microsoft Certified: Azure Data Engineer Associate</strong> (2022)</li>
+  <li><strong>Microsoft Certified: Azure Solutions Architect Expert</strong> (2021)</li>
+  <li><strong>Microsoft Certified: DevOps Engineer Expert</strong> (2020)</li>
+  <li><strong>Google Cloud Certified – Professional Cloud Architect</strong> (2020)</li>
+  <li><strong>Microsoft Certified Trainer (MCT)</strong> (since 2012)</li>
+</ul>
+
+<p>👉 <a href="https://learn.microsoft.com/en-us/users/benediktschackenberg-2319/transcript/vm4m1f6k3m894j0?tab=credentials-tab">View full certification history on Microsoft Learn</a></p>
+
+<details>
+<summary>📜 Show all certifications</summary>
+
+- MCSE Data Management &amp; Analytics (Charter) (2016)
+- Azure Fundamentals
+- Azure Developer Associate
+- Azure Database Administrator Associate
+- Azure Administrator Associate
+- Azure Data Fundamentals
+- Azure Architect Design &amp; Technologies
+- SQL Server 2008/2012/2014 MCSA/MCSE/MCITP
+- Data Platform, Data Analytics
+- MCT History and more
+
+</details>
+
+<hr />
+
+<h2 id="-career">💼 Career</h2>
+
+<div class="timeline">
+
+<div class="timeline-item">
+<div class="timeline-date">2025 – Present</div>
+<div class="timeline-title">Database Infrastructure &amp; Systems Operations</div>
+<div class="timeline-company">University Medical Center Mainz</div>
+<div class="timeline-content">
+
+      <ul>
+        <li>Consolidation &amp; modernization of SQL Server environments (2012–2022)</li>
+        <li>AlwaysOn cluster architecture, performance tuning, patch management</li>
+        <li>Monitoring via DBA Dash, PRTG, and custom T-SQL analytics</li>
+        <li>Automation with PowerShell, T-SQL, maintenance plans</li>
+      </ul>
+
+    </div>
+</div>
+
+<div class="timeline-item">
+<div class="timeline-date">Feb 2025 – May 2025</div>
+<div class="timeline-title">Career Break</div>
+<div class="timeline-company">Recharge &amp; Travel</div>
+<div class="timeline-content">
+
+      <ul>
+        <li>Time off after 7 years of running my own company</li>
+        <li>Recharged, traveled, got ready for the next chapter</li>
+      </ul>
+
+    </div>
+</div>
+
+<div class="timeline-item">
+<div class="timeline-date">2018 – 2025</div>
+<div class="timeline-title">Founder &amp; CEO</div>
+<div class="timeline-company">Mainzer Datenfabrik GmbH</div>
+<div class="timeline-content">
+
+      <ul>
+        <li>Founded and led the company as sole shareholder &amp; CEO</li>
+        <li>Delivered complex IT projects across SQL, Azure, BI</li>
+        <li>Team leadership, project management, partnership development</li>
+      </ul>
+
+    </div>
+</div>
+
+<div class="timeline-item">
+<div class="timeline-date">2017 – 2018</div>
+<div class="timeline-title">IT Consultant — Sales Controlling</div>
+<div class="timeline-company">DekaBank Frankfurt</div>
+<div class="timeline-content">
+
+      <ul>
+        <li>Design &amp; development of relational and multidimensional databases</li>
+        <li>SQL scripts &amp; ETL processes for sales/controlling automation</li>
+        <li>SSIS/SSAS/SSRS development &amp; optimization</li>
+      </ul>
+
+    </div>
+</div>
+
+<div class="timeline-item">
+<div class="timeline-date">2013 – 2017</div>
+<div class="timeline-title">Expert System Engineer &amp; Team Lead</div>
+<div class="timeline-company">Deutsche Telekom Technik GmbH</div>
+<div class="timeline-content">
+
+      <ul>
+        <li>Technical &amp; disciplinary leadership of 24 employees</li>
+        <li>~5,000 virtual/dedicated servers in production platforms</li>
+        <li>HA platforms for email, EntertainTV, M2M (€1M annual budget)</li>
+      </ul>
+
+    </div>
+</div>
+
+<div class="timeline-item">
+<div class="timeline-date">2003 – 2013</div>
+<div class="timeline-title">IT Consultant</div>
+<div class="timeline-company">S&amp;P Data GmbH</div>
+<div class="timeline-content">
+
+      <ul>
+        <li>Microsoft SQL Server administration &amp; tuning</li>
+        <li>Windows Server operations</li>
+      </ul>
+
+    </div>
+</div>
+
+</div>
+
+<hr />
+
+<h2 id="-extended-expertise">🧩 Extended Expertise</h2>
+
+<ul>
+  <li><strong>Roles:</strong> Architect, DBA, Trainer, Project Lead, Consultant</li>
+  <li><strong>Industries:</strong> Banking, Healthcare, Government, Telecom, Manufacturing, Logistics, Insurance</li>
+  <li><strong>Soft Skills:</strong> Team leadership, strategy development, mentoring, audits &amp; documentation</li>
+</ul>
+
+<hr />
+
+<h2 id="-project-portfolio">📚 Project Portfolio</h2>
+
+<div class="card-section">
+
+  <h3 id="azure-sql-security-assessment">⚡ Azure SQL Security Assessment</h3>
+  <p><strong>Period:</strong> 08/2024 – 12/2024 · <strong>Industry:</strong> Energy · <strong>Role:</strong> Microsoft Azure SQL Enterprise Architect · <strong>Team:</strong> 200 (org)</p>
+
+  <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Microsoft Azure</code> <code class="language-plaintext highlighter-rouge">Azure SQL</code> <code class="language-plaintext highlighter-rouge">Data Factory</code> <code class="language-plaintext highlighter-rouge">GitHub</code> <code class="language-plaintext highlighter-rouge">CI/CD</code></p>
+
+  <p><strong>Key responsibilities:</strong></p>
+  <ul>
+    <li>Security architecture assessment and policy revision</li>
+    <li>Implementing security functions and strategic analysis</li>
+    <li>Advising on Azure SQL security best practices at enterprise scale</li>
+  </ul>
+
+  <p><strong>Result:</strong> Significantly improved security posture for Azure SQL databases</p>
+
+</div>
+
+<div class="card-section">
+
+  <h3 id="mongodb-kubernetes-cluster-troubleshooting">🏦 MongoDB Kubernetes Cluster Troubleshooting</h3>
+  <p><strong>Period:</strong> 10/2024 – 12/2024 · <strong>Industry:</strong> Banking · <strong>Role:</strong> MongoDB Consultant · <strong>Team:</strong> 5</p>
+
+  <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Kubernetes</code> <code class="language-plaintext highlighter-rouge">ArgoCD</code> <code class="language-plaintext highlighter-rouge">MongoDB</code> <code class="language-plaintext highlighter-rouge">HelmChart</code></p>
+
+  <p><strong>Key responsibilities:</strong></p>
+  <ul>
+    <li>Error analysis, documentation, and resolving deployment issues</li>
+    <li>Diagnosing and fixing HelmChart-based MongoDB cluster deployments</li>
+  </ul>
+
+  <p><strong>Result:</strong> Error-free deployment of MongoDB cluster via HelmChart</p>
+
+</div>
+
+<div class="card-section">
+
+  <h3 id="node-alwayson-cluster-sql-server-2017">🚚 6-Node AlwaysOn Cluster (SQL Server 2017)</h3>
+  <p><strong>Period:</strong> 05/2021 – present · <strong>Industry:</strong> Logistics · <strong>Role:</strong> Infrastructure Architect, Database Administrator · <strong>Team:</strong> 25</p>
+
+  <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server</code> <code class="language-plaintext highlighter-rouge">Azure</code> <code class="language-plaintext highlighter-rouge">Azure SQL</code> <code class="language-plaintext highlighter-rouge">Azure Functions</code> <code class="language-plaintext highlighter-rouge">Microsoft Fabric</code> <code class="language-plaintext highlighter-rouge">PRTG</code> <code class="language-plaintext highlighter-rouge">SQL Monitor</code> <code class="language-plaintext highlighter-rouge">Azure IoT</code> <code class="language-plaintext highlighter-rouge">Azure Synapse</code> <code class="language-plaintext highlighter-rouge">SSRS</code> <code class="language-plaintext highlighter-rouge">SSAS</code> <code class="language-plaintext highlighter-rouge">SSIS</code> <code class="language-plaintext highlighter-rouge">Power BI</code> <code class="language-plaintext highlighter-rouge">Redgate</code></p>
+
+  <p><strong>Key responsibilities:</strong></p>
+  <ul>
+    <li>Infrastructure design and operation of a 6-node AlwaysOn cluster</li>
+    <li>Managing 91 Azure SQL databases</li>
+    <li>Advising management on SQL Server and Azure capabilities</li>
+    <li>Performance tuning and implementing active monitoring</li>
+  </ul>
+
+</div>
+
+<div class="card-section">
+
+  <h3 id="cloud-sql--dataproc-migration-mysqlhadoop--google-cloud">🏦 Cloud SQL &amp; Dataproc Migration (MySQL/Hadoop → Google Cloud)</h3>
+  <p><strong>Period:</strong> 08/2022 – 06/2024 · <strong>Industry:</strong> Banking · <strong>Role:</strong> Data Engineer / Support Engineer</p>
+
+  <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Google Cloud</code> <code class="language-plaintext highlighter-rouge">MySQL</code> <code class="language-plaintext highlighter-rouge">Hadoop</code> <code class="language-plaintext highlighter-rouge">Spark</code> <code class="language-plaintext highlighter-rouge">Hive</code> <code class="language-plaintext highlighter-rouge">Python</code> <code class="language-plaintext highlighter-rouge">SQL</code> <code class="language-plaintext highlighter-rouge">PySpark</code></p>
+
+  <p><strong>Key responsibilities:</strong></p>
+  <ul>
+    <li>Migration of on-prem MySQL and Hadoop workloads to Google Cloud</li>
+    <li>Implementing new cloud-native data management services</li>
+  </ul>
+
+</div>
+
+<div class="card-section">
+
+  <h3 id="mongodb-migration-on-prem-to-aws">🏥 MongoDB Migration On-Prem to AWS</h3>
+  <p><strong>Period:</strong> 01/2024 – 05/2024 · <strong>Industry:</strong> Healthcare · <strong>Role:</strong> IT System Engineer and Architect · <strong>Team:</strong> 5</p>
+
+  <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">MongoDB</code> <code class="language-plaintext highlighter-rouge">AWS</code> <code class="language-plaintext highlighter-rouge">Jira</code> <code class="language-plaintext highlighter-rouge">RedHat</code></p>
+
+  <p><strong>Key responsibilities:</strong></p>
+  <ul>
+    <li>Architecture consulting for cloud migration strategy</li>
+    <li>Technical implementation of on-premises to AWS migration</li>
+  </ul>
+
+</div>
+
+<div class="card-section">
+
+  <h3 id="container-based-analytics-platforms--cicd-pipelines">📡 Container-Based Analytics Platforms &amp; CI/CD Pipelines</h3>
+  <p><strong>Period:</strong> 04/2022 – 05/2024 · <strong>Industry:</strong> Telecom · <strong>Role:</strong> Data Engineer</p>
+
+  <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Google Cloud Platform</code> <code class="language-plaintext highlighter-rouge">Vertex AI</code> <code class="language-plaintext highlighter-rouge">Apache Beam</code> <code class="language-plaintext highlighter-rouge">Dataflow</code> <code class="language-plaintext highlighter-rouge">Python</code> <code class="language-plaintext highlighter-rouge">SQL</code> <code class="language-plaintext highlighter-rouge">PySpark</code></p>
+
+  <p><strong>Key responsibilities:</strong></p>
+  <ul>
+    <li>Design and implementation of data pipelines in GCP</li>
+    <li>ML model integration with Vertex AI</li>
+    <li>Optimizing data processing workflows</li>
+  </ul>
+
+</div>
+
+<details>
+<summary>📜 Show earlier projects (2014–2023)</summary>
+
+<div class="card-section">
+
+    <h3 id="kubernetes-2nd-level-support">🏦 Kubernetes 2nd Level Support</h3>
+    <p><strong>Period:</strong> 05/2023 – 01/2024 · <strong>Industry:</strong> Finance · <strong>Role:</strong> IT System Engineer and Architect · <strong>Team:</strong> 25</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Docker</code> <code class="language-plaintext highlighter-rouge">RedHat</code> <code class="language-plaintext highlighter-rouge">Jira</code> <code class="language-plaintext highlighter-rouge">GitHub</code> <code class="language-plaintext highlighter-rouge">Helm</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Supporting existing Kubernetes cluster operations</li>
+      <li>Providing illness coverage and backup for platform team</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="database-platform-migration-to-mongodb">🏦 Database Platform Migration to MongoDB</h3>
+    <p><strong>Period:</strong> 02/2021 – 06/2024 · <strong>Industry:</strong> Finance · <strong>Role:</strong> IT System Engineer and Architect · <strong>Team:</strong> 50</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">MongoDB</code> <code class="language-plaintext highlighter-rouge">Docker</code> <code class="language-plaintext highlighter-rouge">RedHat</code> <code class="language-plaintext highlighter-rouge">JSON</code> <code class="language-plaintext highlighter-rouge">Cassandra</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Migrating from Cassandra NoSQL to MongoDB</li>
+      <li>Advising and upskilling the internal team</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="kubernetes-platform-setup-with-mongodb">🏦 Kubernetes Platform Setup with MongoDB</h3>
+    <p><strong>Period:</strong> 06/2021 – 12/2023 · <strong>Industry:</strong> Finance · <strong>Role:</strong> IT System Engineer and Architect · <strong>Team:</strong> 34</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">MongoDB</code> <code class="language-plaintext highlighter-rouge">Docker</code> <code class="language-plaintext highlighter-rouge">RedHat</code> <code class="language-plaintext highlighter-rouge">Jira</code> <code class="language-plaintext highlighter-rouge">Helm</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Initial Kubernetes cluster and MongoDB multicluster configuration</li>
+      <li>Platform handover to internal staff, 2nd level support, consulting</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="data-warehouse-development">📡 Data Warehouse Development</h3>
+    <p><strong>Period:</strong> 11/2020 – 04/2023 · <strong>Industry:</strong> Telecom · <strong>Role:</strong> Principal Consultant, Solution Architect · <strong>Team:</strong> 25</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SSAS</code> <code class="language-plaintext highlighter-rouge">SSIS</code> <code class="language-plaintext highlighter-rouge">SSRS</code> <code class="language-plaintext highlighter-rouge">Visual Studio</code> <code class="language-plaintext highlighter-rouge">RDBMS</code> <code class="language-plaintext highlighter-rouge">Azure Data Factory</code> <code class="language-plaintext highlighter-rouge">CI/CD</code> <code class="language-plaintext highlighter-rouge">GitLab</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Azure infrastructure design and DWH migration to Azure</li>
+      <li>Technical coaching, requirements analysis, solution design</li>
+      <li>Performance-optimized data modeling, ETL processes, reports</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="on-premises-to-azure-cloud-migration">🏭 On-Premises to Azure Cloud Migration</h3>
+    <p><strong>Period:</strong> 02/2022 – 05/2022 · <strong>Industry:</strong> Industrial Services · <strong>Role:</strong> Principal Consultant for Database Administration and Lead Developer · <strong>Team:</strong> 25</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Azure SQL</code> <code class="language-plaintext highlighter-rouge">Azure Cosmos DB</code> <code class="language-plaintext highlighter-rouge">SQL Managed Instance</code> <code class="language-plaintext highlighter-rouge">PaaS</code> <code class="language-plaintext highlighter-rouge">SharePoint Online</code> <code class="language-plaintext highlighter-rouge">SQL Server</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>New Azure solution design and operations optimization</li>
+      <li>Migrating on-prem databases to cloud-based SQL</li>
+      <li>BI portal and SharePoint Online integration</li>
+    </ul>
+
+    <p><strong>Result:</strong> Successful migration to Microsoft Cloud</p>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="sql-server-operations--optimization">🏥 SQL Server Operations &amp; Optimization</h3>
+    <p><strong>Period:</strong> 01/2019 – 02/2023 · <strong>Industry:</strong> Healthcare · <strong>Role:</strong> Senior Database Administrator</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server 2008/2014/2016</code> <code class="language-plaintext highlighter-rouge">Data Factory</code> <code class="language-plaintext highlighter-rouge">Microsoft Fabric</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code> <code class="language-plaintext highlighter-rouge">PRTG</code> <code class="language-plaintext highlighter-rouge">SQL Monitor</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Ensuring smooth SQL Server operations</li>
+      <li>Architecture consulting and migration to newer SQL Server versions</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="data-warehouse--ms-bi-consulting">🛡️ Data Warehouse / MS BI Consulting</h3>
+    <p><strong>Period:</strong> 04/2021 – 07/2021 · <strong>Industry:</strong> Insurance · <strong>Role:</strong> IT Consultant / Auditor</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">MS BI Stack</code> <code class="language-plaintext highlighter-rouge">SQL Server</code> <code class="language-plaintext highlighter-rouge">SSAS</code> <code class="language-plaintext highlighter-rouge">SSIS</code> <code class="language-plaintext highlighter-rouge">SSRS</code> <code class="language-plaintext highlighter-rouge">Power BI</code> <code class="language-plaintext highlighter-rouge">SCRUM</code> <code class="language-plaintext highlighter-rouge">Jira</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Data model audit and master data management for DWH</li>
+      <li>Audit of cubes, reports, SQL code, SSIS packages, Power BI reports</li>
+      <li>Performance optimization</li>
+    </ul>
+
+    <p><strong>Result:</strong> Complete audit of complex DWH environment</p>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="sql-server-migration-regulatory-compliance">🏦 SQL Server Migration (Regulatory Compliance)</h3>
+    <p><strong>Period:</strong> 04/2020 – 09/2021 · <strong>Industry:</strong> Banking · <strong>Role:</strong> Principal Architect, Principal Database Administrator · <strong>Team:</strong> 9</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server</code> <code class="language-plaintext highlighter-rouge">SSIS</code> <code class="language-plaintext highlighter-rouge">Reporting Services</code> <code class="language-plaintext highlighter-rouge">Visual Studio</code> <code class="language-plaintext highlighter-rouge">Python</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>SQL Server 2000 → 2019 migration</li>
+      <li>DTSX package conversion to SSIS, building subject-specific cubes</li>
+      <li>Testing, optimization, documentation</li>
+    </ul>
+
+    <p><strong>Result:</strong> Passed internal audit — all regulatory requirements fulfilled</p>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="sap-datacenter-migration-zero-downtime">🏭 SAP Datacenter Migration (Zero Downtime)</h3>
+    <p><strong>Period:</strong> 06/2019 – 03/2020 · <strong>Industry:</strong> Manufacturing · <strong>Role:</strong> Principal Architect and Principal Database Administrator · <strong>Team:</strong> 15</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">Azure SQL</code> <code class="language-plaintext highlighter-rouge">Azure Synapse</code> <code class="language-plaintext highlighter-rouge">SSIS</code> <code class="language-plaintext highlighter-rouge">SSAS</code> <code class="language-plaintext highlighter-rouge">Power BI</code> <code class="language-plaintext highlighter-rouge">Jenkins</code> <code class="language-plaintext highlighter-rouge">Python</code> <code class="language-plaintext highlighter-rouge">Salesforce</code> <code class="language-plaintext highlighter-rouge">VMware</code> <code class="language-plaintext highlighter-rouge">CI/CD</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Solution design for data and service availability</li>
+      <li>Migrating SAP application database to new datacenter without service interruption</li>
+    </ul>
+
+    <p><strong>Result:</strong> Successful migration without downtime or service disruption</p>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="sql-landscape-build--optimization-public-sector">🏛️ SQL Landscape Build &amp; Optimization (Public Sector)</h3>
+    <p><strong>Period:</strong> 04/2018 – 02/2019 · <strong>Industry:</strong> Public Sector · <strong>Role:</strong> Principal Architect, Coach, Principal Database Administrator · <strong>Team:</strong> 12</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server 2014/2019</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code> <code class="language-plaintext highlighter-rouge">Dynatrace</code> <code class="language-plaintext highlighter-rouge">PRTG</code> <code class="language-plaintext highlighter-rouge">SQL Monitor</code> <code class="language-plaintext highlighter-rouge">Redgate</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Building SQL Server landscape for central public service provider</li>
+      <li>Automated migration of systems, operations handbook for HA landscapes</li>
+      <li>Team coordination, performance tuning, knowledge transfer</li>
+    </ul>
+
+    <p><strong>Result:</strong> Many systems successfully migrated and operated</p>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="sql-server-operations-1st--2nd-level-support">🛒 SQL Server Operations, 1st &amp; 2nd Level Support</h3>
+    <p><strong>Period:</strong> 04/2018 – 02/2019 · <strong>Industry:</strong> Retail · <strong>Role:</strong> Senior Database Administrator</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server 2008/2012</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code> <code class="language-plaintext highlighter-rouge">JIRA</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Support team coordination, architecture consulting</li>
+      <li>Security concepts &amp; auditing, ticket handling, release implementation</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="reporting-platform-modernization">🏦 Reporting Platform Modernization</h3>
+    <p><strong>Period:</strong> 01/2017 – 03/2018 · <strong>Industry:</strong> Banking · <strong>Role:</strong> Principal Consultant / Architect and Senior Database Administrator</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server 2005/2008/2014</code> <code class="language-plaintext highlighter-rouge">Reporting Services</code> <code class="language-plaintext highlighter-rouge">Azure Service Bus</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code> <code class="language-plaintext highlighter-rouge">ClickView</code> <code class="language-plaintext highlighter-rouge">Visual Studio</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>New solution design and project team coordination</li>
+      <li>Knowledge transfer, migration execution, SQL optimization</li>
+    </ul>
+
+    <p><strong>Result:</strong> High customer satisfaction with modernized solution</p>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="reporting-platform-expansion">🏦 Reporting Platform Expansion</h3>
+    <p><strong>Period:</strong> 01/2017 – 03/2018 · <strong>Industry:</strong> Banking · <strong>Role:</strong> Architect and Senior Database Administrator</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server 2005/2008/2014</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code> <code class="language-plaintext highlighter-rouge">Reporting Services</code> <code class="language-plaintext highlighter-rouge">Azure Service Bus</code> <code class="language-plaintext highlighter-rouge">Hyper-V</code> <code class="language-plaintext highlighter-rouge">ClickView</code> <code class="language-plaintext highlighter-rouge">Visual Studio</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Implementing new requirements and creating reports</li>
+      <li>SQL Server landscape migration</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="microsoft-certified-trainer">🎓 Microsoft Certified Trainer</h3>
+    <p><strong>Period:</strong> 07/2016 – present · <strong>Industry:</strong> Various · <strong>Role:</strong> Trainer</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server</code> <code class="language-plaintext highlighter-rouge">Azure</code> <code class="language-plaintext highlighter-rouge">MS Architectures</code> <code class="language-plaintext highlighter-rouge">SQL Server BI</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Delivering training, coaching, and knowledge transfer on MS technologies (up to 8 participants)</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="sql-server-landscape-build--operations">🏦 SQL Server Landscape Build &amp; Operations</h3>
+    <p><strong>Period:</strong> 09/2014 – 12/2016 · <strong>Industry:</strong> Banking · <strong>Role:</strong> Architect and Senior Database Administrator</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">SQL Server 2012/2014</code> <code class="language-plaintext highlighter-rouge">Reporting Services</code> <code class="language-plaintext highlighter-rouge">T-SQL</code> <code class="language-plaintext highlighter-rouge">Visual Studio</code> <code class="language-plaintext highlighter-rouge">Python</code> <code class="language-plaintext highlighter-rouge">MySQL</code> <code class="language-plaintext highlighter-rouge">AlwaysOn</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>SQL landscape design, migration strategy, operations handbook</li>
+      <li>1st &amp; 2nd level support, ETL pipeline creation</li>
+      <li>SQL performance tuning, requirements gathering with business units</li>
+    </ul>
+
+  </div>
+
+<div class="card-section">
+
+    <h3 id="open-source-mongodbkubernetes-community-support">🌐 Open Source MongoDB/Kubernetes Community Support</h3>
+    <p><strong>Period:</strong> 10/2019 – present · <strong>Industry:</strong> Community · <strong>Role:</strong> Developer</p>
+
+    <p><strong>Technologies:</strong> <code class="language-plaintext highlighter-rouge">MongoDB</code> <code class="language-plaintext highlighter-rouge">Docker</code> <code class="language-plaintext highlighter-rouge">Kubernetes</code> <code class="language-plaintext highlighter-rouge">RedHat</code></p>
+
+    <p><strong>Key responsibilities:</strong></p>
+    <ul>
+      <li>Contributing to open source MongoDB and Kubernetes community projects</li>
+    </ul>
+
+  </div>
+
+</details>
+
+<hr />
+
+<h2 id="-get-in-touch">📫 Get in Touch</h2>
+
+<p>📧 <a href="mailto:benedikt@schackenberg.com">benedikt@schackenberg.com</a> · 💼 <a href="https://www.linkedin.com/in/benedikt-schackenberg-b7422338b/">LinkedIn</a> · 🐙 <a href="https://github.com/BenediktSchackenberg">GitHub</a></p>
+
+<p>🔐 <strong>PGP:</strong> <a href="/assets/keys/benedikt-schackenberg.asc">Download key</a> · <code class="language-plaintext highlighter-rouge">0xA25274BE4DD68691</code></p>
+
+<hr />
+
+<blockquote>
+  <p><em>“Technology can be learned — passion for solutions makes the difference.”</em></p>
+</blockquote>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

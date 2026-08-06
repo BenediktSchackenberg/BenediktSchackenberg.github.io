@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>OpenClaw Inventory System v0.4.5: Rollout Strategies & Maintenance Windows — Benedikt Schackenberg</title>
+  <meta name="description" content="Software Engineer · Database Architect · Building tools that make IT operations easier.">
+  <link rel="canonical" href="https://schackenberg.com/devops/openclaw/2026/02/12/openclaw-rollout-strategies.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>OpenClaw Inventory System v0.4.5: Rollout Strategies & Maintenance Windows</h1>
+  
+  <div class="meta">
+    <time>February 12, 2026</time>
+    
+    
+      <br>
+      <span class="tag">endpoint-management</span><span class="tag">deployment</span><span class="tag">canary</span><span class="tag">devops</span><span class="tag">automation</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <h2 id="controlled-software-rollouts-for-enterprise-requirements-">Controlled Software Rollouts for Enterprise Requirements 🚀</h2>
+
+<p>After intensive development work, <strong>OpenClaw v0.4.5</strong> is here — with features previously only found in enterprise tools like SCCM or Intune: <strong>Rollout Strategies</strong> and <strong>Maintenance Windows</strong>.</p>
+
+<h2 id="whats-new">What’s New?</h2>
+
+<h3 id="-rollout-strategies">🎯 Rollout Strategies</h3>
+
+<p>Not every software deployment should be “YOLO’d” to all devices at once. With v0.4.5, you have four strategies to choose from:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Strategy</th>
+      <th>Description</th>
+      <th>Use Case</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Immediate</strong></td>
+      <td>All devices at once</td>
+      <td>Hotfixes, non-critical updates</td>
+    </tr>
+    <tr>
+      <td><strong>Staged</strong></td>
+      <td>In waves (e.g., 10 devices, 60 min pause, next 10)</td>
+      <td>Larger rollouts with risk mitigation</td>
+    </tr>
+    <tr>
+      <td><strong>Canary</strong></td>
+      <td>Test on 1-3 devices first, then manual approval</td>
+      <td>Critical updates, new software</td>
+    </tr>
+    <tr>
+      <td><strong>Percentage</strong></td>
+      <td>10% → 30% → 50% → 100%</td>
+      <td>Gradual increase with observation time</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 id="-maintenance-windows">🕐 Maintenance Windows</h3>
+
+<p>Deployments in the middle of the day during productive hours? Not anymore with Maintenance Windows:</p>
+
+<ul>
+  <li><strong>Define time windows</strong>: e.g., 22:00 - 06:00</li>
+  <li><strong>Select weekdays</strong>: Mon-Fri, weekends only, etc.</li>
+  <li><strong>Per group or node</strong>: Different windows for servers vs. clients</li>
+  <li><strong>Deployment option</strong>: “Only run in maintenance windows” checkbox</li>
+</ul>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌─────────────────────────────────────────────────────────┐
+│  🕐 Maintenance Window: "Server Night Window"           │
+│  ═══════════════════════════════════════════            │
+│  Time:  22:00 - 06:00                                   │
+│  Days:  Mon Tue Wed Thu Fri                             │
+│  Target: Group "Production Servers"                     │
+└─────────────────────────────────────────────────────────┘
+</code></pre></div></div>
+
+<h3 id="-rbac-now-complete">🔒 RBAC Now Complete</h3>
+
+<p>The Role-Based Access Control system from the last release is now production-ready:</p>
+
+<ul>
+  <li><strong>4 system roles</strong>: Admin, Operator, Viewer, Auditor</li>
+  <li><strong>JWT authentication</strong> for all frontend pages</li>
+  <li><strong>API Keys</strong> for automation &amp; integrations</li>
+  <li><strong>Audit Log</strong> — who did what, when</li>
+</ul>
+
+<h3 id="-improved-test-coverage">🧪 Improved Test Coverage</h3>
+
+<p>36 Playwright E2E tests now cover all critical user journeys:</p>
+<ul>
+  <li>Login/Auth Flow</li>
+  <li>Navigation</li>
+  <li>Node Details</li>
+  <li>Deployments</li>
+  <li>Groups &amp; Packages</li>
+</ul>
+
+<h2 id="technical-details">Technical Details</h2>
+
+<h3 id="backend-fastapi">Backend (FastAPI)</h3>
+
+<p>New endpoints:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>GET/POST /api/v1/maintenance-windows
+GET/PUT/DELETE /api/v1/maintenance-windows/{id}
+GET /api/v1/maintenance-windows/check/{node_id}
+
+GET /api/v1/rollout-strategies
+POST /api/v1/deployments/{id}/rollout
+GET /api/v1/deployments/{id}/rollout
+POST /api/v1/deployments/{id}/rollout/advance
+</code></pre></div></div>
+
+<h3 id="frontend-nextjs">Frontend (Next.js)</h3>
+
+<ul>
+  <li>New page: <code class="language-plaintext highlighter-rouge">/settings/maintenance-windows</code></li>
+  <li>Deployment dialog extended with rollout strategy selector</li>
+  <li>Configuration UI for each strategy</li>
+</ul>
+
+<h2 id="installation--upgrade">Installation / Upgrade</h2>
+
+<h3 id="server">Server</h3>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">cd </span>openclaw-windows-agent
+git pull
+systemctl <span class="nt">--user</span> restart openclaw-inventory.service
+</code></pre></div></div>
+
+<h3 id="windows-agents">Windows Agents</h3>
+
+<p>Agents with AutoUpdater will receive v0.4.5 automatically within an hour.
+Manual installation:</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">irm</span><span class="w"> </span><span class="nx">https://raw.githubusercontent.com/BenediktSchackenberg/openclaw-windows-agent/main/installer/Install-OpenClawAgent.ps1</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">iex</span><span class="w">
+</span></code></pre></div></div>
+
+<h2 id="whats-next">What’s Next?</h2>
+
+<ul>
+  <li><strong>E4-17 to E4-20</strong>: Package Catalog UI is done, Version Editor coming</li>
+  <li><strong>Compliance Reporting</strong>: Which devices meet security policies?</li>
+  <li><strong>Multi-Tenant</strong>: Different organizations in one instance</li>
+</ul>
+
+<h2 id="links">Links</h2>
+
+<ul>
+  <li><strong>GitHub</strong>: <a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent">BenediktSchackenberg/openclaw-windows-agent</a></li>
+  <li><strong>Release</strong>: <a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent/releases/tag/v0.4.5">v0.4.5</a></li>
+</ul>
+
+<hr />
+
+<p><em>OpenClaw is Open Source (MIT License). Contributions welcome!</em> 🦎</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

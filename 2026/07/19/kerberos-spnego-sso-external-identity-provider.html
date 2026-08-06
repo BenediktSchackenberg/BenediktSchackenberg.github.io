@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Kerberos and SPNEGO: Windows SSO for an External Identity Provider — Benedikt Schackenberg</title>
+  <meta name="description" content="How Active Directory, the browser, and a keytab work together without sending user passwords to an external service">
+  <link rel="canonical" href="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Kerberos and SPNEGO: Windows SSO for an External Identity Provider</h1>
+  <p class="subtitle">How Active Directory, the browser, and a keytab work together without sending user passwords to an external service</p>
+  <div class="meta">
+    <time>July 19, 2026</time>
+    
+    
+      <br>
+      <span class="tag">kerberos</span><span class="tag">spnego</span><span class="tag">active-directory</span><span class="tag">sso</span><span class="tag">identity</span><span class="tag">security</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.</p>
+
+<p>In this case, the task was to connect an on-premises Active Directory to an external identity provider. The difficult part was not Single Sign-on itself, but maintaining a clean boundary between the internal network and the external service. The identity provider needed to identify a domain user securely without receiving the user’s password and without requiring a direct connection to the internal domain controllers.</p>
+
+<p><img src="/assets/images/kerberos-spnego-sso-hero.png" alt="Kerberos and SPNEGO authentication between Active Directory, a browser, and an external identity provider" /></p>
+
+<h2 id="the-components">The components</h2>
+
+<p>The Kerberos/SPNEGO integration required five things:</p>
+
+<ul>
+  <li>a dedicated technical account in Active Directory,</li>
+  <li>a unique Service Principal Name (SPN),</li>
+  <li>a modern Kerberos encryption type,</li>
+  <li>a keytab generated for the technical account,</li>
+  <li>a test confirming that the domain controller issues a ticket for the service.</li>
+</ul>
+
+<p>The technical account represents the connected service, not a person. The SPN is registered against this account. It is the unique Kerberos name by which the service is known within the domain. A typical principal follows a pattern such as <code class="language-plaintext highlighter-rouge">HTTP/login.example.org@EXAMPLE.ORG</code>.</p>
+
+<p>The keytab contains the keys that allow the external identity provider to validate the Kerberos ticket presented by the client. It is not an ordinary configuration file. It contains sensitive key material and must be handled accordingly.</p>
+
+<h2 id="how-the-sign-in-works">How the sign-in works</h2>
+
+<p>The flow is easier to understand from the client’s perspective:</p>
+
+<ol>
+  <li>The user is already signed in to their Windows workstation and has a Ticket Granting Ticket for the domain.</li>
+  <li>The user opens the connected service in a browser.</li>
+  <li>The browser receives an SPNEGO challenge and requests a service ticket for the registered SPN from an internal domain controller.</li>
+  <li>The browser sends that service ticket to the external identity provider.</li>
+  <li>The identity provider validates the ticket using the imported keytab and passes the confirmed identity into its own authentication flow.</li>
+</ol>
+
+<p><img src="/assets/images/kerberos-spnego-ticketfluss.png" alt="Ticket flow from the domain controller through the Windows client to the external identity provider" /></p>
+
+<p>The important detail is that the external identity provider does not request the ticket from Active Directory. The Windows client does. The client can reach the domain controller on the internal network and then presents the resulting ticket to the external service over its existing browser connection.</p>
+
+<p>In this design, the external service normally does not need a direct network connection to the internal domain controllers. The user’s password also never leaves the Windows client or Active Directory.</p>
+
+<h2 id="why-the-configuration-must-be-exact">Why the configuration must be exact</h2>
+
+<p>Kerberos leaves little room for ambiguity. The service account, SPN, realm, hostname, and principal must match exactly. A different DNS name or an SPN assigned to the wrong account is enough to prevent the client from obtaining a suitable ticket or the identity provider from decrypting it.</p>
+
+<p>The SPN must also be unique. An SPN may be assigned to only one account in Active Directory. Duplicate registrations cause failures that often appear in the browser as a broken SSO flow or another password prompt.</p>
+
+<p>The keytab must match the current state of the technical account. It is derived from the account’s key material and contains a key version number, or KVNO. Changing the account password creates new keys. The existing keytab then becomes invalid and must be regenerated, transferred securely, and replaced at the identity provider.</p>
+
+<h2 id="the-actual-security-boundary">The actual security boundary</h2>
+
+<p>Kerberos solves an important problem here: an external service can validate the identity of an already authenticated domain user without knowing the user’s password. That does not mean the integration is finished after the first successful test.</p>
+
+<p>The keytab must be treated as a secret. Anyone who obtains it has access to the service account’s key material. It does not belong in a Git repository, a ticketing system, or an unprotected file share. Storage, transfer, and access should follow the same rules used for certificates with private keys and other production secrets.</p>
+
+<p>The technical account should be restricted accordingly:</p>
+
+<ul>
+  <li>It is used only for this service.</li>
+  <li>It receives only the permissions it actually needs.</li>
+  <li>Interactive sign-in is disabled where the environment allows it.</li>
+  <li>Password changes and keytab replacement are documented as one operational process.</li>
+  <li>Access to the account, keytab, and configuration is limited to the responsible people and systems.</li>
+</ul>
+
+<p>Regular password rotation can be useful, but it must not happen in isolation. Without generating and deploying a new keytab at the same time, authentication will fail. Rotation therefore needs to be a planned and tested process, ideally with a short overlap if the identity provider supports multiple key versions.</p>
+
+<h2 id="what-matters-during-testing">What matters during testing</h2>
+
+<p>A successful browser request alone does not prove that Kerberos was used. An application may silently fall back to form-based authentication or another mechanism. Testing should therefore begin at the Kerberos layer.</p>
+
+<p>First, verify that the SPN is unique and assigned to the correct technical account. Then request a service ticket for that SPN from a domain client and inspect the ticket cache. Only after the domain controller successfully issues the ticket does it make sense to troubleshoot the browser or identity provider.</p>
+
+<p>On the receiving side, confirm that the principal, realm, encryption type, and KVNO match the imported keytab. The browser has its own SPNEGO requirements as well: it must trust the service, the hostname in the URL must match the SPN, and browser policies must permit integrated authentication for that address.</p>
+
+<p>A useful troubleshooting order is:</p>
+
+<ol>
+  <li>Check the DNS name and requested URL.</li>
+  <li>Check that the SPN is unique and assigned to the correct account.</li>
+  <li>Confirm that the client receives a service ticket.</li>
+  <li>Compare the keytab’s principal, realm, encryption type, and KVNO.</li>
+  <li>Check SPNEGO and browser policies.</li>
+  <li>Only then investigate how the identity provider maps the Kerberos principal to a user.</li>
+</ol>
+
+<p>This keeps troubleshooting focused. Starting with browser logs often mixes several layers together and sends the investigation in the wrong direction.</p>
+
+<h2 id="what-this-setup-provides">What this setup provides</h2>
+
+<p>The integration establishes a reliable basis for Integrated Windows Authentication:</p>
+
+<ul>
+  <li>Users do not have to enter their password again.</li>
+  <li>Authentication remains tied to the existing Windows domain.</li>
+  <li>Accounts and password policies continue to be managed centrally in Active Directory.</li>
+  <li>Connected applications do not need their own password store.</li>
+  <li>The external service never receives the user’s password.</li>
+  <li>Users get a largely seamless sign-in experience.</li>
+</ul>
+
+<p>Kerberos does not replace a proper authorization model. It confirms the user’s identity. The identity provider or connected application still decides which application, role, or resource that user may access.</p>
+
+<h2 id="conclusion">Conclusion</h2>
+
+<p>The underlying technology is well established, but the details determine whether the integration remains reliable. A unique SPN, a tightly restricted service account, modern encryption, and a controlled keytab rotation process are the essential pieces.</p>
+
+<p>With those pieces in place, an external identity provider can use an existing Windows sign-in without collecting user passwords or connecting directly to internal domain controllers. The Windows client obtains the Kerberos ticket from the domain where it is already authenticated and passes that ticket to the service. That is the foundation of the intended Single Sign-on experience.</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

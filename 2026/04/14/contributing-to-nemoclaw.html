@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>NemoClaw: NVIDIA's Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It — Benedikt Schackenberg</title>
+  <meta name="description" content="Tamper-evident audit logs, policy presets, and way too many rebases.">
+  <link rel="canonical" href="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>NemoClaw: NVIDIA's Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It</h1>
+  <p class="subtitle">Tamper-evident audit logs, policy presets, and way too many rebases.</p>
+  <div class="meta">
+    <time>April 14, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">nemoclaw</span><span class="tag">nvidia</span><span class="tag">open-source</span><span class="tag">ai-safety</span><span class="tag">sandbox</span><span class="tag">contributing</span><span class="tag">security</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called <code class="language-plaintext highlighter-rouge">tool_policy</code> doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.</p>
+
+<p>That’s NemoClaw. And I kind of love it.</p>
+
+<h2 id="what-even-is-nemoclaw">What Even Is NemoClaw?</h2>
+
+<p>Let me back up — and sort out three terms that get conflated a lot.</p>
+
+<p><strong>OpenShell</strong> is NVIDIA’s secure container runtime for AI workloads. It’s the actual sandbox layer: Landlock-based filesystem isolation, network proxy with policy enforcement, process restrictions. The thing that actually makes sure the agent can’t read your SSH keys or phone home to a random server.</p>
+
+<p><strong>OpenClaw</strong> is the agent framework — the layer that connects a language model to tools, memory, and channels like Slack or Discord.</p>
+
+<p><strong>NemoClaw</strong> is the reference stack that ties both together. It’s the CLI, the onboarding flow, the policy presets, the deployment tooling, and all the hardening decisions that turn “here’s a container with an agent” into something you can actually run in production without lying awake at night.</p>
+
+<p>Think of it less as “Docker, but for AI” and more as the opinionated security wrapper that reduces the blast radius when an agent goes off-script — because they will, eventually.</p>
+
+<p>The core insight: when you give an AI agent access to your terminal, your files, and your APIs, you need guardrails. Not because AI is inherently malicious, but because AI is <em>confidently wrong</em> in ways that can be catastrophic. NemoClaw defines exactly what the agent is allowed to touch — and enforces it at the runtime level, not just by convention.</p>
+
+<p><strong>In concrete terms, NemoClaw lets you:</strong></p>
+
+<ul>
+  <li><strong>Run AI coding agents</strong> (Claude, GPT-4, local Ollama/vLLM models) inside an OpenShell sandbox — the agent can write code, run tests, make API calls, and open PRs, but stays within explicitly defined boundaries</li>
+  <li><strong>Define network policies</strong> — exactly which endpoints the agent can reach, with which HTTP methods, on which paths. Want the agent to use Slack but not be able to delete channels? One YAML stanza.</li>
+  <li><strong>Use local or cloud inference</strong> — NVIDIA NIM, vLLM, Ollama on your own hardware, or cloud providers. <code class="language-plaintext highlighter-rouge">nemoclaw onboard</code> walks you through the whole setup in minutes.</li>
+  <li><strong>Isolate filesystem access</strong> — Landlock enforcement means the agent can only read/write what you explicitly allow. Your SSH keys, your production configs, your secrets — not accessible.</li>
+  <li><strong>Integrate with messaging</strong> — Telegram, Slack, Discord. The agent can send updates or accept instructions through these channels, with the same policy enforcement in place.</li>
+  <li><strong>Automate enterprise workflows</strong> — Jira, Outlook, GitHub. You configure the preset, the agent handles the repetitive work, and the policy layer makes sure it stays in its lane.</li>
+</ul>
+
+<p>The CLI is TypeScript, the orchestration is Python, the policy files are YAML, and the hardening is… a lot of bash. A <em>lot</em> of bash.</p>
+
+<h2 id="why-do-i-contribute-in-my-free-time">Why Do I Contribute in My Free Time?</h2>
+
+<p>Honest answer: because the problem is genuinely interesting.</p>
+
+<p>Security for AI agents is not a solved problem. It’s not even a well-framed problem yet. Most people are either in the “just let it rip and hope for the best” camp or the “don’t give it any tools at all” camp. NemoClaw is trying to chart a path down the middle — maximum capability, minimum attack surface. That’s hard engineering.</p>
+
+<p>The second reason is more practical: I use this stuff. I run OpenClaw (the agent framework) on my own infrastructure, and NemoClaw is directly relevant to how those agents operate. When I fix a bug here, I’m also fixing it for myself.</p>
+
+<p>The third reason, and I’ll be honest here, is that contributing to a project with active NVIDIA engineers reviewing your code is a pretty good way to learn. cv (one of the maintainers) writes review comments that are worth more than most blog posts. When he approves something with “Security design is sound — three independent defense layers verified,” that means something.</p>
+
+<h2 id="what-weve-actually-shipped">What We’ve Actually Shipped</h2>
+
+<p>Over the past few weeks, my AI assistant Rainer and I (yes, I use an AI agent to help contribute to an AI agent sandbox project, the irony is not lost on me) have gotten a non-trivial list of PRs merged:</p>
+
+<p><strong>Sandbox hardening:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/830"><strong>#830</strong></a> — Removed <code class="language-plaintext highlighter-rouge">gcc</code>, <code class="language-plaintext highlighter-rouge">g++</code>, <code class="language-plaintext highlighter-rouge">cpp</code>, <code class="language-plaintext highlighter-rouge">make</code>, and <code class="language-plaintext highlighter-rouge">netcat</code> from the sandbox image. These tools have no business being in an agent’s runtime environment. ulimit hard+soft limits added.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/654"><strong>#654</strong></a> — Multi-layer config protection: <code class="language-plaintext highlighter-rouge">openclaw.json</code> moved to <code class="language-plaintext highlighter-rouge">/etc/openclaw/</code> (outside the agent-writable tree), root:root 555 permissions, TOCTOU guard with <code class="language-plaintext highlighter-rouge">rmtree</code> before the runtime copy. Three independent layers. Took several rounds of review to get right — including discovering that <code class="language-plaintext highlighter-rouge">tool_policy</code> is not a valid OpenShell schema field (more on that below).</li>
+</ul>
+
+<p><strong>CLI fixes:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1245"><strong>#1245</strong></a> — <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> was called unconditionally on <code class="language-plaintext highlighter-rouge">gateway destroy</code>, which wiped your sandbox list even if the destroy failed. Now it only runs on success.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1246"><strong>#1246</strong></a> — Secret patterns (API keys, tokens) are now redacted from CLI log output and error messages before they hit disk or stdout. Simple but important.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1526"><strong>#1526</strong></a> — The <code class="language-plaintext highlighter-rouge">nemoclaw destroy</code> confirmation prompt now explicitly tells you that <em>workspace files will be permanently deleted</em>. Previously it just said “This cannot be undone.” Technically true, but not helpful.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1884"><strong>#1884</strong></a> — Model and provider were never persisted to the sandbox registry after onboarding. <code class="language-plaintext highlighter-rouge">registry.updateSandbox()</code> was called before <code class="language-plaintext highlighter-rouge">registerSandbox()</code>, so it silently no-oped. One line fix, annoying to track down.</li>
+</ul>
+
+<p><strong>Policy and network:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1540"><strong>#1540</strong></a> — Two policy preset fixes: the HuggingFace inference endpoint had migrated from <code class="language-plaintext highlighter-rouge">api-inference.huggingface.co</code> to <code class="language-plaintext highlighter-rouge">router.huggingface.co</code> (the old one returns HTTP 410), and the Discord preset allowed <code class="language-plaintext highlighter-rouge">DELETE</code> on all paths including channels and roles. Scoped it down to message/reaction paths only.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1700"><strong>#1700</strong></a> — The baseline sandbox policy included <code class="language-plaintext highlighter-rouge">/usr/local/bin/npm</code> and <code class="language-plaintext highlighter-rouge">/usr/local/bin/node</code> in the <code class="language-plaintext highlighter-rouge">npm_registry</code> binaries list, which meant <code class="language-plaintext highlighter-rouge">npm install</code> worked even with the “none” policy preset selected. The entry exists for <code class="language-plaintext highlighter-rouge">openclaw plugins install</code> only. Fixed.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1885"><strong>#1885</strong></a> — Removed the deprecated <code class="language-plaintext highlighter-rouge">tls: terminate</code> field from every policy YAML in the repo — 40 lines gone across presets, the baseline policy, and the Hermes agent additions. Was generating WARN logs on every sandbox start.</li>
+</ul>
+
+<p><strong>Runtime improvements:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/980"><strong>#980</strong></a> — vLLM and NVIDIA NIM backends were broken with the standard chat completions API. Added forced routing to the right API type during onboard.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1359"><strong>#1359</strong></a> — Podman support alongside Docker. Socket detection, CoreDNS patching, the works.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/433"><strong>#433</strong></a> — Kubelet conflict detection before gateway start. If you’re running k3s, MicroK8s, or kubeadm on the same host, the cgroup namespace clash will silently break things. Now you get a warning.</li>
+</ul>
+
+<h2 id="the-tool_policy-lesson">The <code class="language-plaintext highlighter-rouge">tool_policy</code> Lesson</h2>
+
+<p>I want to tell this story because it’s a good one.</p>
+
+<p><a href="https://github.com/NVIDIA/NemoClaw/pull/654">PR #654</a> — the config hardening one — looked clean. cv approved it. The security design was solid. And then ericksoa dug into the OpenShell Rust source code and found that <code class="language-plaintext highlighter-rouge">PolicyFile</code> uses <code class="language-plaintext highlighter-rouge">#[serde(deny_unknown_fields)]</code>. Which means if you add a field OpenShell doesn’t know about — like, say, a <code class="language-plaintext highlighter-rouge">tool_policy</code> block — it doesn’t ignore it. It <strong>rejects the entire policy file at deserialization time</strong>. Sandboxes fail to start.</p>
+
+<p>We had been so focused on the security logic that nobody had checked the schema constraints. The fix was straightforward (remove the block, add a comment explaining why it’s absent and what the actual enforcement is), but it was a good reminder that “looks good in YAML” and “parses correctly at runtime” are two different things.</p>
+
+<p>This is the kind of thing you only learn by actually submitting code to a project with people who read the source.</p>
+
+<h2 id="the-rebase-loop">The Rebase Loop</h2>
+
+<p>One thing nobody tells you about open-source contribution is the rebasing. You open a PR, it looks good, someone reviews it, you address the feedback, you push — and then three days later there’s a merge conflict because 40 other commits landed on main.</p>
+
+<p>I have a small script at this point that fetches upstream, rebases, force-pushes, and leaves a comment so the maintainer knows it’s been updated. I’ve used it approximately forty-seven times across these PRs. The <code class="language-plaintext highlighter-rouge">fix/kubelet-cgroup-conflict</code> branch has been rebased so many times it knows the codebase better than I do.</p>
+
+<h2 id="whats-next">What’s Next</h2>
+
+<p>A few PRs are still in review — the tamper-evident audit logging (<a href="https://github.com/NVIDIA/NemoClaw/pull/916">#916</a>), the kubelet detection (<a href="https://github.com/NVIDIA/NemoClaw/pull/433">#433</a>), the K8s resource limits (<a href="https://github.com/NVIDIA/NemoClaw/pull/1448">#1448</a>). There are also some newer issues I’m tracking: sandbox image missing <code class="language-plaintext highlighter-rouge">gnupg</code>, the Slack <code class="language-plaintext highlighter-rouge">SLACK_APP_TOKEN</code> not being forwarded, the <code class="language-plaintext highlighter-rouge">nemoclaw list</code> resurrection bug.</p>
+
+<p>The project is moving fast. Between PRs, there was a full TypeScript migration of the CLI (which required rebasing everything again, obviously), new preset infrastructure, and a handful of security audit issues opened in bulk. It’s an active codebase.</p>
+
+<p>If you’re interested in AI agent security, sandboxing, or just want to contribute to something that actually runs NVIDIA inference workloads in production — take a look at <a href="https://github.com/NVIDIA/NemoClaw">github.com/NVIDIA/NemoClaw</a>. The maintainers are responsive, the reviews are thorough, and there are always open issues that need someone to pick them up.</p>
+
+<p>Just don’t put <code class="language-plaintext highlighter-rouge">tool_policy</code> in your YAML.</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

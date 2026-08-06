@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>One Login Bug, One Deployment Trap, One Better DBA Dash WebView — Benedikt Schackenberg</title>
+  <meta name="description" content="A trip through nested Active Directory groups, IIS updates, and the small details that decide whether software works in the real world">
+  <link rel="canonical" href="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>One Login Bug, One Deployment Trap, One Better DBA Dash WebView</h1>
+  <p class="subtitle">A trip through nested Active Directory groups, IIS updates, and the small details that decide whether software works in the real world</p>
+  <div class="meta">
+    <time>August 06, 2026</time>
+    
+    
+      <br>
+      <span class="tag">sql-server</span><span class="tag">dba-dash</span><span class="tag">active-directory</span><span class="tag">ldap</span><span class="tag">iis</span><span class="tag">dotnet</span><span class="tag">open-source</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>Today started with a bug report and ended with a release. That is my favourite kind of day.</p>
+
+<p>The work was all in <a href="https://github.com/BenediktSchackenberg/dbadashwebview">DBA Dash WebView</a>, the browser-based companion I build for the excellent <a href="https://dbadash.com">DBA Dash</a> SQL Server monitoring platform. Neither issue involved a flashy new dashboard. Both were about something more important: making the application behave properly outside my own lab.</p>
+
+<p>The first bug hid in Active Directory group mapping. The second was not a code crash at all, but an upgrade procedure with too much room for an administrator to ruin their evening. Together they were a good reminder that production bugs often live between systems, not inside a single function.</p>
+
+<h2 id="the-ldap-bug-that-passed-authentication-and-still-got-authorization-wrong">The LDAP bug that passed authentication and still got authorization wrong</h2>
+
+<p><a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/96">Issue #96</a> described an annoying situation: Active Directory login worked, but the configured group mapping did not. Credentials were accepted, yet the application could not reliably decide whether the user belonged to the required, operator, or administrator group.</p>
+
+<p>That distinction matters. Authentication answers <em>who are you?</em> Authorization answers <em>what are you allowed to do?</em> Getting the first answer right does not make the second one optional.</p>
+
+<p>The old implementation read the user’s <code class="language-plaintext highlighter-rouge">memberOf</code> attribute and extracted the common name from every returned distinguished name. That is the obvious approach, and it works nicely in a small, tidy test domain.</p>
+
+<p>Real Active Directory is rarely small or tidy.</p>
+
+<p><code class="language-plaintext highlighter-rouge">memberOf</code> normally contains direct memberships. If a user is in <code class="language-plaintext highlighter-rouge">DBA Team</code>, and <code class="language-plaintext highlighter-rouge">DBA Team</code> is nested inside <code class="language-plaintext highlighter-rouge">DBA Dash Admins</code>, the application may only see the first group. The group that actually grants the role is one level further up the tree. Large group lists add another wrinkle: Active Directory can return multi-valued attributes in ranges, so a client that reads only the first response can silently miss memberships.</p>
+
+<p>There was also a smaller but very practical problem. Administrators do not all enter groups in the same form. Some use the short name:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>DBA Dash Admins
+</code></pre></div></div>
+
+<p>Others copy the full distinguished name:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>CN=DBA Dash Admins,OU=Security Groups,DC=example,DC=org
+</code></pre></div></div>
+
+<p>Both are reasonable. Both should work.</p>
+
+<h2 id="asking-active-directory-the-right-question">Asking Active Directory the right question</h2>
+
+<p>The fix now searches from the domain root and asks Active Directory for every group that contains the user, directly or through nested membership. The important part is Microsoft’s LDAP matching rule <code class="language-plaintext highlighter-rouge">1.2.840.113556.1.4.1941</code>, often called LDAP_MATCHING_RULE_IN_CHAIN:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>(&amp;(objectCategory=group)
+  (member:1.2.840.113556.1.4.1941:=&lt;user distinguished name&gt;))
+</code></pre></div></div>
+
+<p>Instead of downloading a partial list and trying to rebuild the group tree in the application, the query lets the directory resolve the hierarchy it already owns.</p>
+
+<p>The search is paged in batches of 500 groups. It starts at the domain root rather than the optional user search base, because users and security groups are often stored in different organizational units. Returned group names and distinguished names are de-duplicated and compared case-insensitively. Role mapping accepts either representation, with administrator taking precedence over operator and operator over viewer.</p>
+
+<p>I also kept a defensive fallback. If a directory does not support the transitive matching rule, WebView falls back to <code class="language-plaintext highlighter-rouge">memberOf</code> and follows ranged attributes until the full result has been read. Distinguished names are parsed properly now, including escaped commas and UTF-8 hex escapes. A group called <code class="language-plaintext highlighter-rouge">DBA, Europe</code> should not turn into a group called <code class="language-plaintext highlighter-rouge">DBA</code> simply because a comma happens to be meaningful in LDAP syntax.</p>
+
+<p>Finally, the service logs how many groups were resolved and which lookup method succeeded. That sounds mundane, but it is exactly the information I want when debugging someone else’s domain without seeing their domain.</p>
+
+<p>The fix landed in <a href="https://github.com/BenediktSchackenberg/dbadashwebview/commit/33d7ba9158cc253744a30a52ad49e8dc3a87532f">commit 33d7ba9</a> with tests for the LDAP filter, ranged attributes, DN parsing, escaping, name/DN matching, and role precedence.</p>
+
+<h2 id="shipping-the-fix">Shipping the fix</h2>
+
+<p>The group-resolution change is available in <a href="https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4">DBA Dash WebView v0.2.4</a>.</p>
+
+<p>Before publishing it, I ran the backend test suite, the frontend tests, and a production frontend build. All 22 .NET tests and all four frontend tests passed. The release ZIP is attached to the GitHub release, ready for IIS rather than hidden inside a source archive.</p>
+
+<p>That solved the login problem. Then <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/97">issue #97</a> pointed at the next sharp edge: how exactly should an existing IIS installation be updated?</p>
+
+<h2 id="just-copy-the-new-files-is-not-an-upgrade-guide">“Just copy the new files” is not an upgrade guide</h2>
+
+<p>An application can be easy to install and still be surprisingly easy to damage during an update.</p>
+
+<p>DBA Dash WebView is read-only against <code class="language-plaintext highlighter-rouge">DBADashDB</code>, so there are no application database migrations to coordinate. That makes rollback pleasantly simple. The dangerous part is local state inside the deployment directory:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">appsettings.json</code> contains the database connection, JWT secret, and local authentication settings.</li>
+  <li><code class="language-plaintext highlighter-rouge">web.config</code> contains the IIS hosting configuration.</li>
+  <li><code class="language-plaintext highlighter-rouge">config/ad-config.json</code> contains the Active Directory settings and protected bind password.</li>
+  <li><code class="language-plaintext highlighter-rouge">config/local-users.json</code> contains local users and password hashes.</li>
+  <li><code class="language-plaintext highlighter-rouge">config/thresholds.json</code> contains the dashboard thresholds people tuned for their environment.</li>
+</ul>
+
+<p>Extracting a new ZIP over the site without thinking can overwrite configuration. Deleting the old directory first can remove local users and thresholds. Changing the IIS application-pool identity can make the protected AD bind password unreadable because ASP.NET Core Data Protection is tied to its keyring and identity.</p>
+
+<p>None of this is exotic. It is simply the part of deployment documentation that becomes very interesting five seconds after something goes wrong.</p>
+
+<h2 id="a-boring-update-is-a-successful-update">A boring update is a successful update</h2>
+
+<p>The README now has a complete <strong>Updating an Existing IIS Deployment</strong> section. The safe path is straightforward:</p>
+
+<ol>
+  <li>Download the ZIP attached to the GitHub release and extract it to a staging directory.</li>
+  <li>Back up <code class="language-plaintext highlighter-rouge">appsettings.json</code>, <code class="language-plaintext highlighter-rouge">web.config</code>, and the entire <code class="language-plaintext highlighter-rouge">config</code> directory somewhere outside the web root.</li>
+  <li>Stop the IIS application pool so loaded DLLs are no longer locked.</li>
+  <li>Copy the new release files into the site directory.</li>
+  <li>Restore configuration and runtime state, then compare the new default settings with the restored configuration.</li>
+  <li>Reapply read/execute permission to the application and modify permission to <code class="language-plaintext highlighter-rouge">config</code>.</li>
+  <li>Start the pool, call <code class="language-plaintext highlighter-rouge">/api/health</code>, and test local login, AD login, dashboards, users, mappings, and thresholds.</li>
+</ol>
+
+<p>The same section now covers <code class="language-plaintext highlighter-rouge">app_offline.htm</code>, Data Protection, rollback, and the cases where <code class="language-plaintext highlighter-rouge">iisreset</code> is actually useful. For a normal application update it is not required. There is no reason to restart every IIS site on a server when stopping one application pool does the job.</p>
+
+<p>Future deployment ZIPs also contain a <code class="language-plaintext highlighter-rouge">version.txt</code> file. Tagged builds write the release tag; branch builds write the source commit SHA. It is a tiny addition, but “which version is installed on this server?” should have a better answer than comparing DLL timestamps and hoping nobody copied the folder last Tuesday.</p>
+
+<p>The upgrade documentation and version marker landed in <a href="https://github.com/BenediktSchackenberg/dbadashwebview/commit/5c9eb4de5a47f20b14618a19afd8b9302d887804">commit 5c9eb4d</a>.</p>
+
+<h2 id="the-useful-part-of-bug-reports">The useful part of bug reports</h2>
+
+<p>Both reports came from people trying the project in an environment that does not look exactly like mine. That is where open-source software becomes real.</p>
+
+<p>A nested AD group exposes an assumption a flat test directory never will. A request for upgrade documentation exposes state that is obvious to the developer and invisible to the administrator holding a release ZIP. Neither report asked for a grand redesign. Both made the project safer and less surprising.</p>
+
+<p>So, thank you to the people who opened the issues and described what happened. Please keep doing that. A clear bug report is not noise; it is a map to the part of the software that still believes the world is simpler than it is.</p>
+
+<p>Tonight, DBA Dash WebView understands Active Directory groups better, has a repeatable IIS update path, and leaves a version marker behind after deployment. No new chart, no animated widget, no dramatic rewrite. Just two fewer traps for the next person.</p>
+
+<p>Honestly, that is a pretty good release.</p>
+
+<hr />
+
+<p><strong>DBA Dash WebView:</strong> <a href="https://github.com/BenediktSchackenberg/dbadashwebview">GitHub</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4">v0.2.4</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/96">Issue #96</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/97">Issue #97</a></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

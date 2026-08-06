@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>PAMlab Studio: From 'It Works On My Machine' to 'It Works Everywhere' 🔧 — Benedikt Schackenberg</title>
+  <meta name="description" content="How I turned 7 mock APIs into a full-blown PAM workflow IDE with test sandboxes, flow visualization, and production export.">
+  <link rel="canonical" href="https://schackenberg.com/2026/03/28/pamlab-studio-v2.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>PAMlab Studio: From 'It Works On My Machine' to 'It Works Everywhere' 🔧</h1>
+  <p class="subtitle">How I turned 7 mock APIs into a full-blown PAM workflow IDE with test sandboxes, flow visualization, and production export.</p>
+  <div class="meta">
+    <time>March 28, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">pamlab</span><span class="tag">pam</span><span class="tag">fudo</span><span class="tag">workflow-automation</span><span class="tag">devtools</span><span class="tag">react</span><span class="tag">typescript</span><span class="tag">security</span><span class="tag">active-directory</span><span class="tag">servicenow</span><span class="tag">jira</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>Two days ago I <a href="/2026/03/26/pamlab-dev-sandbox.html">released PAMlab</a> — a sandbox with mock APIs for building PAM integration scripts. Three APIs, some PowerShell templates, a basic web UI. Cool, but kind of bare bones.</p>
+
+<p>Today it’s a completely different beast. And the story of how it got there is worth telling, because it touches on something I think most tooling projects get wrong: <strong>the gap between “technically works” and “someone would actually use this.”</strong></p>
+
+<h2 id="the-problem-with-v1">The Problem With V1</h2>
+
+<p>PAMlab v1 had working mock APIs and a code editor. You could write PowerShell, hit Run, and see results. Mission accomplished, right?</p>
+
+<p>Not really. Here’s what happened when I sat down to actually <em>use</em> it:</p>
+
+<ol>
+  <li>I loaded the Onboarding template. It created a user called “Sarah Connor” in the AD mock.</li>
+  <li>I tweaked some params. Ran it again. <strong>409 Conflict</strong> — user already exists.</li>
+  <li>I opened the Emergency Revoke template. It tried to block a Fudo user by ID. The ID was <code class="language-plaintext highlighter-rouge">FROM_STEP_5</code>. <strong>422 — “Valid user_id required.”</strong></li>
+  <li>I clicked the Debug button. Nothing happened. Export? Nothing. Save? You guessed it.</li>
+</ol>
+
+<p>The buttons were decorative. The templates had placeholder values that couldn’t resolve. And running the same workflow twice was a guaranteed crash because the first run’s test data polluted the second run.</p>
+
+<p>This is the kind of thing that separates a proof of concept from a tool. And I had a proof of concept.</p>
+
+<h2 id="the-fix-everything">The Fix: Everything</h2>
+
+<p>Instead of patching individual bugs, I decided to rebuild the entire user experience in one session. Here’s what that looked like.</p>
+
+<h3 id="cross-step-references-the-non-obvious-problem">Cross-Step References (The Non-Obvious Problem)</h3>
+
+<p>This was the most interesting engineering challenge. In a real provisioning workflow, steps depend on each other:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Step 1: Create Matrix42 Ticket     → returns ticket_id
+Step 5: Create Fudo PAM User       → returns user_id
+Step 6: Add User to Fudo Group     → needs Step 5's user_id
+Step 8: Close Ticket               → needs Step 1's ticket_id
+</code></pre></div></div>
+
+<p>In production PowerShell, you’d write <code class="language-plaintext highlighter-rouge">$step5Result.id</code>. But in the PAMlab runner, the script is parsed into API calls and executed sequentially. There’s no PowerShell runtime — just a JavaScript loop calling <code class="language-plaintext highlighter-rouge">fetch()</code>.</p>
+
+<p>The solution was a step resolver that sits between the parser and the executor:</p>
+
+<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// After each step, extract IDs from the response</span>
+<span class="nx">stepResults</span><span class="p">[</span><span class="nx">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="nx">extractIds</span><span class="p">(</span><span class="nx">res</span><span class="p">.</span><span class="nx">data</span><span class="p">);</span>
+
+<span class="c1">// Before executing the next step, resolve references</span>
+<span class="kd">const</span> <span class="nx">resolvedCall</span> <span class="o">=</span> <span class="nx">resolveStepReferences</span><span class="p">(</span><span class="nx">calls</span><span class="p">[</span><span class="nx">i</span><span class="p">],</span> <span class="nx">stepResults</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>The resolver understands different response formats: Fudo returns <code class="language-plaintext highlighter-rouge">{ id: "..." }</code>, Matrix42 returns <code class="language-plaintext highlighter-rouge">{ ID: "..." }</code>, ServiceNow wraps everything in <code class="language-plaintext highlighter-rouge">{ result: { sys_id: "..." } }</code>, and Jira uses <code class="language-plaintext highlighter-rouge">{ key: "ITSM-12" }</code>. One function, five different ID extraction patterns.</p>
+
+<p>It’s the kind of plumbing that nobody notices when it works, but breaks everything when it doesn’t.</p>
+
+<h3 id="the-test-sandbox">The Test Sandbox</h3>
+
+<p>The second big problem: running templates more than once. The Onboarding template creates “Sarah Connor” — run it twice and the AD mock returns 409 because Sarah already exists.</p>
+
+<p>The fix was a test runner that generates random identities:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Template says: s.connor / Sarah Connor
+Test run uses: test-a3f8b / Test User A3F8B
+</code></pre></div></div>
+
+<p>It replaces every known demo username in the generated script with a random identifier, runs it, and then offers a “Cleanup” button that deletes everything the test created. AD users, Fudo users, group memberships, tickets — all tracked during execution and reversible after.</p>
+
+<p>Combined with a “Reset Mock Data” button that reloads all seed data across all 7 APIs, you can now iterate on workflows indefinitely without accumulating garbage state.</p>
+
+<h3 id="stable-uuids-the-subtle-fix">Stable UUIDs (The Subtle Fix)</h3>
+
+<p>Here’s a fun one. The Fudo mock used <code class="language-plaintext highlighter-rouge">uuidv4()</code> to generate IDs for all seed data — users, groups, safes, servers. Every time the API restarted, every ID changed.</p>
+
+<p>This meant the workflow templates couldn’t reference Fudo groups or safes by ID, because the IDs were different every time. I replaced all seed IDs with deterministic UUIDs:</p>
+
+<div class="language-javascript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Before: random every restart</span>
+<span class="p">{</span> <span class="nl">id</span><span class="p">:</span> <span class="nx">uuidv4</span><span class="p">(),</span> <span class="nx">name</span><span class="p">:</span> <span class="dl">'</span><span class="s1">RDP-Server-Admins</span><span class="dl">'</span> <span class="p">}</span>
+
+<span class="c1">// After: stable forever</span>
+<span class="p">{</span> <span class="na">id</span><span class="p">:</span> <span class="dl">'</span><span class="s1">70000000-0000-0000-0000-000000000001</span><span class="dl">'</span><span class="p">,</span> <span class="na">name</span><span class="p">:</span> <span class="dl">'</span><span class="s1">RDP-Server-Admins</span><span class="dl">'</span> <span class="p">}</span>
+</code></pre></div></div>
+
+<p>Simple change, huge impact. Now templates can hard-reference <code class="language-plaintext highlighter-rouge">70000000-0000-0000-0000-000000000001</code> and it’ll always be the RDP-Server-Admins group.</p>
+
+<h3 id="five-real-templates">Five Real Templates</h3>
+
+<p>With stable IDs and cross-step resolution, I could finally build templates that actually <em>work</em>:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Template</th>
+      <th>Steps</th>
+      <th>Systems</th>
+      <th>What Happens</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Employee Onboarding</td>
+      <td>8</td>
+      <td>Matrix42 → AD → Fudo</td>
+      <td>Ticket → User → Groups → PAM → Policy → Close</td>
+    </tr>
+    <tr>
+      <td>Temp Server Access</td>
+      <td>4</td>
+      <td>Matrix42 → AD → Fudo</td>
+      <td>Ticket → Group → Time-Limited Policy → Close</td>
+    </tr>
+    <tr>
+      <td>Offboarding</td>
+      <td>5</td>
+      <td>AD → Fudo → ServiceNow</td>
+      <td>Remove → Block → Disable → Incident</td>
+    </tr>
+    <tr>
+      <td>Emergency Revoke</td>
+      <td>5</td>
+      <td>Fudo → AD → ServiceNow</td>
+      <td>🚨 Block → Disable → Remove → Security Incident</td>
+    </tr>
+    <tr>
+      <td>Project Access</td>
+      <td>4</td>
+      <td>AD → Fudo → Jira</td>
+      <td>Group → Web Policy → DB Policy → Jira Issue</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>All five templates verified end-to-end: <strong>26 API calls, 26 successful responses.</strong> You can load any of them, hit Run, and watch the entire flow execute with live status updates in the inline results panel.</p>
+
+<h3 id="the-access-policy-model">The Access Policy Model</h3>
+
+<p>While building templates, I realized the Fudo mock was missing a critical concept: <strong>Access Policies</strong>. In real Fudo, the access chain is:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>AD Group (GRP-RDP-Admins)
+  → linked via ad_group_dn to
+Fudo Group (RDP-Server-Admins)
+  → Access Policy binds to
+Fudo Safe (IT-Administration)
+  → contains
+Servers (DC01, DB-PROD, FileServer01) + Accounts
+  → accessed via
+Listener (RDP / SSH)
+</code></pre></div></div>
+
+<p>A user in the group can access all servers in the safe through the listener. I implemented the full model:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">POST /api/v2/access-policies</code> — create policies with group, safe, listener, time restrictions, and approval requirements</li>
+  <li><code class="language-plaintext highlighter-rouge">GET /api/v2/access-policies/check/:user_id/:safe_id</code> — check if a user has access to a specific safe</li>
+  <li>Seed data with three pre-configured policies</li>
+</ul>
+
+<p>This is the kind of domain modeling that makes mock APIs actually useful for testing — not just “does the API respond” but “does the business logic flow make sense.”</p>
+
+<h3 id="fudo-mock-expansion">Fudo Mock Expansion</h3>
+
+<p>While at it, I expanded the infrastructure:</p>
+
+<ul>
+  <li><strong>6 servers</strong> (was 3): DC01, DB-PROD, APP-ERP, FileServer01, Web-PROD, Citrix01</li>
+  <li><strong>4 safes</strong> (was 2): IT-Administration, Application-Access, File-Server-Access, Web-Server-Deployment</li>
+  <li><strong>6 accounts</strong>: One per server with realistic names</li>
+  <li>All servers in the Production pool</li>
+</ul>
+
+<h3 id="flow-visualization">Flow Visualization</h3>
+
+<p>The workflow builder now shows your steps as a visual flow diagram:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>[Matrix42 🎫]──→──[AD 🏢]──→──[AD 🏢]──→──[Fudo 🔐]──→──[Fudo 🔐]──→──[Matrix42 🎫]
+ Create Ticket    Create User   Add Group   Create User   Create Policy   Close Ticket
+     ✅              ✅            ✅           ⏳            ⏸              ⏸
+</code></pre></div></div>
+
+<p>Each node is colored by system (blue=AD, green=Fudo, purple=Matrix42, orange=ServiceNow), shows the step label, and has a live status indicator. When you run the workflow, nodes light up one by one.</p>
+
+<h3 id="production-export">Production Export</h3>
+
+<p>Mock scripts are useless if you can’t deploy them. PAMlab Studio now has a production config system where you configure real system URLs and auth methods:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>System</th>
+      <th>Auth Method</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Fudo PAM</td>
+      <td>API Token</td>
+    </tr>
+    <tr>
+      <td>Matrix42</td>
+      <td>API Key</td>
+    </tr>
+    <tr>
+      <td>Active Directory</td>
+      <td>LDAP Bind</td>
+    </tr>
+    <tr>
+      <td>ServiceNow</td>
+      <td>OAuth2 (Client ID/Secret)</td>
+    </tr>
+    <tr>
+      <td>Jira SM</td>
+      <td>API Token</td>
+    </tr>
+    <tr>
+      <td>BMC Remedy</td>
+      <td>Basic Auth</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Hit “🏭 Export for Production” and the script is regenerated with proper auth blocks. Same workflow logic, different endpoints and credentials. The config can be exported/imported as JSON (with passwords masked).</p>
+
+<h3 id="the-welcome-screen">The Welcome Screen</h3>
+
+<p>New users no longer land on a dashboard with green dots and no context. There’s now a welcome screen with:</p>
+
+<ul>
+  <li>Feature overview (Build → Test → Ship)</li>
+  <li>“Start with a Demo” button that loads the Onboarding template</li>
+  <li>“Build from Scratch” option</li>
+</ul>
+
+<p>It’s skippable and only shows once (localStorage flag). Small thing, but it’s the difference between “what am I looking at” and “oh, I should click this.”</p>
+
+<h3 id="everything-else">Everything Else</h3>
+
+<ul>
+  <li><strong>Run History</strong>: All executions saved in localStorage, viewable as a table with expandable details</li>
+  <li><strong>Live Dashboard Stats</strong>: Users, servers, groups, sessions, pending requests — fetched from Fudo API in real time</li>
+  <li><strong>Quick Actions</strong>: One-click cards for common demos (Onboarding, Emergency Revoke)</li>
+  <li><strong>Keyboard Shortcuts</strong>: Ctrl+Enter (Run), Ctrl+S (Save), Ctrl+E (Export)</li>
+  <li><strong>Settings Redesign</strong>: Three tabs — Mock APIs, Production Config, Preferences</li>
+  <li><strong>Mock Data Reset</strong>: POST /reset on all APIs to reload seed data</li>
+</ul>
+
+<h2 id="interactive-demo">Interactive Demo</h2>
+
+<p>Want to see it in action without cloning the repo? Here’s an interactive walkthrough:</p>
+
+<div style="position: relative; width: 100%; max-width: 960px; margin: 30px auto;">
+<iframe id="pamlab-demo" src="/assets/demos/pamlab-studio-v2-demo.html" style="width: 100%; height: 640px; border: 2px solid #333; border-radius: 12px; background: #0a0a0f;" allowfullscreen=""></iframe>
+</div>
+
+<p style="text-align: center; margin-top: -15px;">
+<em>Use arrow keys or click the navigation dots. <a href="/assets/demos/pamlab-studio-v2-demo.html" target="_blank">Open fullscreen ↗</a></em>
+</p>
+
+<h2 id="the-numbers">The Numbers</h2>
+
+<p>Over the course of one (long) day:</p>
+
+<ul>
+  <li><strong>1,400+ lines</strong> of new TypeScript/React code</li>
+  <li><strong>19 files</strong> changed across frontend and all 7 mock APIs</li>
+  <li><strong>6 new components</strong>: Welcome, FlowDiagram, RunHistory, testRunner, stepResolver, productionConfig</li>
+  <li><strong>5 workflow templates</strong> verified end-to-end (26 API calls each)</li>
+  <li><strong>0 production systems</strong> were harmed in the making of this update</li>
+</ul>
+
+<h2 id="what-i-learned">What I Learned</h2>
+
+<p>Building developer tools is different from building user-facing products. The audience is smaller but way more demanding. They’ll find every edge case in the first five minutes because that’s literally what they do for a living.</p>
+
+<p>The biggest lesson: <strong>demo data matters more than features.</strong> The test sandbox and mock data reset took maybe 20% of the development time but solved 80% of the usability problems. Nobody cares about your flow visualization if they can’t run the same template twice.</p>
+
+<p>The second lesson: <strong>cross-system reference resolution is the hard part of workflow automation.</strong> Not the individual API calls — those are straightforward. It’s the <code class="language-plaintext highlighter-rouge">$step5Result.id</code> problem. Every orchestration tool eventually has to solve this, and most do it poorly.</p>
+
+<h2 id="try-it">Try It</h2>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>git clone https://github.com/BenediktSchackenberg/PAMlab.git
+<span class="nb">cd </span>PAMlab
+docker-compose up
+<span class="c"># Open http://localhost:3000</span>
+</code></pre></div></div>
+
+<p>Load a template. Hit Run. Watch 8 API calls cascade across three different systems. Then hit “🧪 Test Run” and do it again with random data. Then export the script, change the URLs, and run it against your real environment.</p>
+
+<p>That’s the whole point: <strong>build once, test safely, deploy anywhere.</strong></p>
+
+<p><a href="https://github.com/BenediktSchackenberg/PAMlab">GitHub</a> — Apache 2.0, contributions welcome.</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

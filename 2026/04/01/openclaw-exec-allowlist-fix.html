@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>When Your AI Assistant Can't Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change — Benedikt Schackenberg</title>
+  <meta name="description" content="A quiet config key that wasn't there — and how it broke exec for an entire morning.">
+  <link rel="canonical" href="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>When Your AI Assistant Can't Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change</h1>
+  <p class="subtitle">A quiet config key that wasn't there — and how it broke exec for an entire morning.</p>
+  <div class="meta">
+    <time>April 01, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">openclaw</span><span class="tag">debugging</span><span class="tag">devops</span><span class="tag">ai-assistant</span><span class="tag">configuration</span><span class="tag">open-source</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>Today was one of those mornings where everything looks fine until nothing works.</p>
+
+<p>I was knee-deep in NemoClaw pull request reviews — fixing CodeRabbit feedback, guarding <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> on successful gateway destroys, adding JSDoc coverage — when my AI assistant (Rainer, running on OpenClaw) suddenly stopped being able to run any shell commands.</p>
+
+<p>Not some commands. <em>All</em> commands.</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>exec denied: allowlist miss
+</code></pre></div></div>
+
+<p>Every. Single. Time.</p>
+
+<h2 id="what-openclaw-is">What OpenClaw Is</h2>
+
+<p><a href="https://openclaw.ai">OpenClaw</a> is a self-hosted AI assistant runtime. You run it on your own server, connect it to Discord (or Signal, Telegram, etc.), and your AI assistant lives there — with access to your workspace, your repos, your tools. It’s powerful precisely because it can actually <em>do things</em>, not just talk about doing things.</p>
+
+<p>Which makes it particularly frustrating when it can’t do things.</p>
+
+<h2 id="the-symptom">The Symptom</h2>
+
+<p>Rainer (my OpenClaw assistant) was responding to messages just fine. Memory, reasoning, GitHub API calls via <code class="language-plaintext highlighter-rouge">web_fetch</code> — all working. But anything requiring <code class="language-plaintext highlighter-rouge">exec</code> — git commands, prettier, gh CLI, grep — was blocked:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>exec denied: allowlist miss
+</code></pre></div></div>
+
+<p>I tried restarting the gateway. I tried <code class="language-plaintext highlighter-rouge">openclaw gateway restart</code>. I tried stop + start. Nothing helped. The error persisted across session restarts, across new sub-agents, across everything.</p>
+
+<h2 id="the-hunt">The Hunt</h2>
+
+<p>After about two hours of back-and-forth (yes, two hours — the irony of an AI assistant that can’t help you fix its own broken shell access is not lost on me), we found it.</p>
+
+<p>OpenClaw v2026.3.31 introduced a breaking change:</p>
+
+<blockquote>
+  <p><strong>“honor per-agent tools.exec defaults when no inline directive or session override is present”</strong></p>
+</blockquote>
+
+<p>Before this update, the <code class="language-plaintext highlighter-rouge">tools.exec.security</code> config key was silently ignored if missing. After the update, it’s actually enforced. And since it was never explicitly set in my config, it fell back to the built-in default: <code class="language-plaintext highlighter-rouge">allowlist</code> — a restrictive mode that blocks most exec calls.</p>
+
+<p>The problem is documented in the <a href="https://github.com/openclaw/openclaw/releases/tag/v2026.3.31">v2026.3.31 release notes</a>, but it’s easy to miss if you’re not actively reading changelogs on every update.</p>
+
+<h2 id="the-fix">The Fix</h2>
+
+<p>One line in <code class="language-plaintext highlighter-rouge">~/.openclaw/openclaw.json</code>:</p>
+
+<div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nl">"tools"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="nl">"exec"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="nl">"security"</span><span class="p">:</span><span class="w"> </span><span class="s2">"full"</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+</span><span class="p">}</span><span class="w">
+</span></code></pre></div></div>
+
+<p>That’s it. Add that block, do a full gateway stop + start (not just restart — <code class="language-plaintext highlighter-rouge">restart</code> wasn’t enough to pick up the change), and exec works again.</p>
+
+<p>The full sequence that fixed it:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>openclaw gateway stop
+<span class="nb">sleep </span>2
+openclaw gateway start
+</code></pre></div></div>
+
+<h2 id="why-it-took-so-long">Why It Took So Long</h2>
+
+<p>A few things made this harder to debug than it should have been:</p>
+
+<p><strong>1. The error message doesn’t tell you what to do.</strong><br />
+<code class="language-plaintext highlighter-rouge">exec denied: allowlist miss</code> accurately describes what happened, but gives you no hint about <em>why</em> the allowlist is in effect or how to change it. A message like “exec blocked by tools.exec.security=allowlist — set to ‘full’ to allow” would have cut debug time by 90%.</p>
+
+<p><strong>2. The breaking change was behavioral, not syntactic.</strong><br />
+The config file didn’t break. OpenClaw still started fine. Everything looked normal. The change was that a previously-ignored config key now had real consequences — which is the hardest class of breaking change to notice.</p>
+
+<p><strong>3. Sub-agents couldn’t help.</strong><br />
+When the main session can’t exec, spawning sub-agents doesn’t help — they inherit the same restriction. So you can’t use your AI to debug the problem that’s preventing your AI from working. Classic.</p>
+
+<h2 id="what-i-learned">What I Learned</h2>
+
+<p>If you’re running OpenClaw and update to v2026.3.31 or later, <strong>explicitly set <code class="language-plaintext highlighter-rouge">tools.exec.security</code></strong> in your config. Don’t rely on the default. The recommended setting depends on your threat model:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">"full"</code> — No restrictions. The assistant can run any shell command. Fine if you trust your setup and channel security.</li>
+  <li><code class="language-plaintext highlighter-rouge">"allowlist"</code> — Restricts to a pre-approved command list. More secure, but requires maintaining the list.</li>
+  <li><code class="language-plaintext highlighter-rouge">"deny"</code> — Blocks all exec. Useful for read-only or untrusted environments.</li>
+</ul>
+
+<p>The relevant docs are at <a href="https://docs.openclaw.ai">docs.openclaw.ai</a>.</p>
+
+<h2 id="the-silver-lining">The Silver Lining</h2>
+
+<p>Once exec was restored, we knocked out three NemoClaw PR reviews in about 20 minutes:</p>
+
+<ul>
+  <li><strong><a href="https://github.com/NVIDIA/NemoClaw/pull/1245">#1245</a></strong> — guarded <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> on successful gateway destroy (CodeRabbit: Major)</li>
+  <li><strong><a href="https://github.com/NVIDIA/NemoClaw/pull/1246">#1246</a></strong> — added JSDoc coverage to all <code class="language-plaintext highlighter-rouge">runner.js</code> functions, pushing docstring coverage from 22% to 100%</li>
+  <li><strong><a href="https://github.com/NVIDIA/NemoClaw/pull/1247">#1247</a></strong> — fixed a sneaky <code class="language-plaintext highlighter-rouge">"x" * 5000</code> → <code class="language-plaintext highlighter-rouge">NaN</code> bug in a regression test (JS string multiplication returns NaN, not a long string)</li>
+</ul>
+
+<p>Not a bad morning’s work — once the tools actually worked.</p>
+
+<hr />
+
+<p><em>Running OpenClaw on a local server and contributing to open source through Discord. If you hit similar issues, check the <a href="https://github.com/openclaw/openclaw/releases">release notes</a> before assuming it’s a config problem on your end.</em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

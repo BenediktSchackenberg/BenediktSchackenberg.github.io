@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>The Art of Agent Updates: A Comedy of Errors — Benedikt Schackenberg</title>
+  <meta name="description" content="Software Engineer · Database Architect · Building tools that make IT operations easier.">
+  <link rel="canonical" href="https://schackenberg.com/2026/02/08/agent-updates-ci-pipeline.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>The Art of Agent Updates: A Comedy of Errors</h1>
+  
+  <div class="meta">
+    <time>February 08, 2026</time>
+    
+    
+      <br>
+      <span class="tag">devops</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <h1 id="the-art-of-agent-updates-a-comedy-of-errors">The Art of Agent Updates: A Comedy of Errors</h1>
+
+<p><em>Or: How I learned to stop worrying and love GitHub Actions</em></p>
+
+<hr />
+
+<h2 id="the-problem-updating-agents-is-like-herding-cats">The Problem: Updating Agents is Like Herding Cats</h2>
+
+<p>Picture this: You have a fleet of Windows agents scattered across your network. They’re happily collecting inventory, running jobs, and generally being good little worker bees. Then you find a bug. Or add a feature. Or—horror of horrors—fix a security issue.</p>
+
+<p>Now you need to update them all.</p>
+
+<p><strong>“How hard can it be?”</strong> — Famous last words.</p>
+
+<hr />
+
+<h2 id="the-manual-update-dance-">The Manual Update Dance 💃</h2>
+
+<p>Here’s what manual agent updates look like in practice:</p>
+
+<ol>
+  <li>Build on your dev machine</li>
+  <li>RDP into Server #1</li>
+  <li>Stop the service</li>
+  <li>Copy files</li>
+  <li>Start the service</li>
+  <li>Pray it works</li>
+  <li>Repeat for Server #2, #3, #4…</li>
+  <li>Realize you forgot to include that one DLL</li>
+  <li>Start over from step 1</li>
+  <li>Question your life choices</li>
+</ol>
+
+<p>By the time you’re done, it’s 3 AM, you’ve consumed 47 cups of coffee, and Server #7 is somehow running a version from 2019.</p>
+
+<hr />
+
+<h2 id="the-challenges-nobody-warns-you-about">The Challenges Nobody Warns You About</h2>
+
+<h3 id="-the-file-lock-problem">🔒 The File Lock Problem</h3>
+
+<p>Windows services LOVE holding onto their executables. Try to overwrite a running DLL and Windows will laugh at you. Then cry. Then give you a cryptic error about “being used by another process.”</p>
+
+<p><strong>Solution:</strong> Stop the service first, update files, restart. Simple in theory, nightmare in practice when you’re managing 50 machines.</p>
+
+<h3 id="-the-signature-dance">🔐 The Signature Dance</h3>
+
+<p>Modern agents use cryptographic signatures for authentication. When you update an agent:</p>
+
+<ul>
+  <li>Old signature? “Who dis?”</li>
+  <li>New key generated? “I don’t know you anymore”</li>
+  <li>Wrong payload format? “device signature invalid” (ask me how I know)</li>
+</ul>
+
+<p>We literally spent hours debugging why our agents couldn’t connect after an update. Turns out, the signature payload format wasn’t:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>nonce:timestamp
+</code></pre></div></div>
+
+<p>It was:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>v2|deviceId|clientId|clientMode|role|scopes|signedAtMs|token|nonce
+</code></pre></div></div>
+
+<p><em>Fun times.</em></p>
+
+<h3 id="-the-chicken-egg-problem">🐔 The Chicken-Egg Problem</h3>
+
+<p>You want to push an update to your agents via the agent infrastructure… but the agents need the update to connect to the infrastructure.</p>
+
+<p>It’s like trying to download a browser using the browser you don’t have yet.</p>
+
+<h3 id="-the-version-confusion">🔢 The Version Confusion</h3>
+
+<p>“What version are you running?”<br />
+“1.0.0.0”<br />
+“No, that’s the assembly version, I mean the actual version”<br />
+“0.3.12”<br />
+“Wait, the logs say 0.3.8”<br />
+“That’s from the old install”<br />
+<em>screaming internally</em></p>
+
+<hr />
+
+<h2 id="enter-the-cicd-pipeline-">Enter: The CI/CD Pipeline 🚀</h2>
+
+<p>After experiencing all of the above (sometimes multiple times in one afternoon), we built a proper pipeline. Here’s how it works:</p>
+
+<pre><code class="language-mermaid">flowchart TD
+    A[👨‍💻 Developer pushes code] --&gt; B[🏷️ Create git tag v0.X.Y]
+    B --&gt; C[🚀 GitHub Actions triggers]
+    C --&gt; D[🪟 Build on Windows runner]
+    D --&gt; E[📦 Create ZIP + SHA256]
+    E --&gt; F[📢 Publish GitHub Release]
+    F --&gt; G[⏰ Agents check hourly]
+    G --&gt; H{New version?}
+    H --&gt;|No| I[😴 Sleep for 1 hour]
+    I --&gt; G
+    H --&gt;|Yes| J[📥 Download new version]
+    J --&gt; K[⏹️ Stop service]
+    K --&gt; L[📋 Backup current exe]
+    L --&gt; M[📂 Copy new files]
+    M --&gt; N[▶️ Start service]
+    N --&gt; O[✅ Log success]
+    O --&gt; P[🧹 Cleanup temp files]
+    P --&gt; G
+</code></pre>
+
+<h3 id="the-beautiful-simplicity">The Beautiful Simplicity</h3>
+
+<p><strong>Before CI/CD:</strong></p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Me: *builds locally*
+Me: *SCPs to server*
+Me: *SSHs in*
+Me: *stops service*
+Me: *copies files*
+Me: *starts service*
+Me: *checks logs*
+Me: *finds bug*
+Me: *cries*
+Me: *repeats 47 times*
+</code></pre></div></div>
+
+<p><strong>After CI/CD:</strong></p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Me: git tag v0.3.15
+Me: git push --tags
+Me: *drinks coffee*
+Agents: *update themselves*
+</code></pre></div></div>
+
+<hr />
+
+<h2 id="the-github-actions-workflow">The GitHub Actions Workflow</h2>
+
+<p>Here’s the magic sauce:</p>
+
+<div class="language-yaml highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="na">name</span><span class="pi">:</span> <span class="s">Build and Release</span>
+
+<span class="na">on</span><span class="pi">:</span>
+  <span class="na">push</span><span class="pi">:</span>
+    <span class="na">tags</span><span class="pi">:</span>
+      <span class="pi">-</span> <span class="s1">'</span><span class="s">v*'</span>
+
+<span class="na">jobs</span><span class="pi">:</span>
+  <span class="na">build</span><span class="pi">:</span>
+    <span class="na">runs-on</span><span class="pi">:</span> <span class="s">windows-latest</span>
+    
+    <span class="na">steps</span><span class="pi">:</span>
+      <span class="pi">-</span> <span class="na">uses</span><span class="pi">:</span> <span class="s">actions/checkout@v4</span>
+      
+      <span class="pi">-</span> <span class="na">uses</span><span class="pi">:</span> <span class="s">actions/setup-dotnet@v4</span>
+        <span class="na">with</span><span class="pi">:</span>
+          <span class="na">dotnet-version</span><span class="pi">:</span> <span class="s1">'</span><span class="s">8.0.x'</span>
+      
+      <span class="pi">-</span> <span class="na">run</span><span class="pi">:</span> <span class="s">dotnet publish -c Release -r win-x64 --self-contained</span>
+      
+      <span class="pi">-</span> <span class="na">name</span><span class="pi">:</span> <span class="s">Create ZIP</span>
+        <span class="na">shell</span><span class="pi">:</span> <span class="s">pwsh</span>
+        <span class="na">run</span><span class="pi">:</span> <span class="pi">|</span>
+          <span class="s">Compress-Archive -Path publish/* -DestinationPath release.zip</span>
+          <span class="s">(Get-FileHash release.zip -Algorithm SHA256).Hash &gt; release.zip.sha256</span>
+      
+      <span class="pi">-</span> <span class="na">uses</span><span class="pi">:</span> <span class="s">softprops/action-gh-release@v1</span>
+        <span class="na">with</span><span class="pi">:</span>
+          <span class="na">files</span><span class="pi">:</span> <span class="pi">|</span>
+            <span class="s">release.zip</span>
+            <span class="s">release.zip.sha256</span>
+</code></pre></div></div>
+
+<p>That’s it. Push a tag, get a release. No RDP. No manual copying. No 3 AM debugging sessions.</p>
+
+<hr />
+
+<h2 id="the-self-updating-agent">The Self-Updating Agent</h2>
+
+<p>The real magic is in the agent itself. Every hour, it:</p>
+
+<ol>
+  <li>Checks GitHub releases API for the latest version</li>
+  <li>Compares with its current version</li>
+  <li>If newer: downloads, stops itself, updates, restarts</li>
+  <li>Logs everything to <code class="language-plaintext highlighter-rouge">C:\ProgramData\OpenClaw\logs\update.log</code></li>
+</ol>
+
+<div class="language-csharp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Simplified version check</span>
+<span class="kt">var</span> <span class="n">release</span> <span class="p">=</span> <span class="k">await</span> <span class="n">httpClient</span><span class="p">.</span><span class="n">GetFromJsonAsync</span><span class="p">&lt;</span><span class="n">GitHubRelease</span><span class="p">&gt;(</span>
+    <span class="s">"https://api.github.com/repos/.../releases/latest"</span><span class="p">);</span>
+
+<span class="k">if</span> <span class="p">(</span><span class="nf">IsNewerVersion</span><span class="p">(</span><span class="n">currentVersion</span><span class="p">,</span> <span class="n">release</span><span class="p">.</span><span class="n">TagName</span><span class="p">))</span>
+<span class="p">{</span>
+    <span class="k">await</span> <span class="nf">DownloadAndInstall</span><span class="p">(</span><span class="n">release</span><span class="p">.</span><span class="n">Assets</span><span class="p">[</span><span class="m">0</span><span class="p">].</span><span class="n">DownloadUrl</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>The update script itself is PowerShell, generated at runtime:</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Wait for service to stop</span><span class="w">
+</span><span class="nv">$timeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">
+</span><span class="kr">while</span><span class="w"> </span><span class="p">(</span><span class="nv">$elapsed</span><span class="w"> </span><span class="o">-lt</span><span class="w"> </span><span class="nv">$timeout</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="nv">$svc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Get-Service</span><span class="w"> </span><span class="nt">-Name</span><span class="w"> </span><span class="s2">"OpenClawNodeAgent"</span><span class="w">
+    </span><span class="kr">if</span><span class="w"> </span><span class="p">(</span><span class="nv">$svc</span><span class="o">.</span><span class="nf">Status</span><span class="w"> </span><span class="o">-eq</span><span class="w"> </span><span class="s1">'Stopped'</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="kr">break</span><span class="w"> </span><span class="p">}</span><span class="w">
+    </span><span class="n">Start-Sleep</span><span class="w"> </span><span class="nt">-Seconds</span><span class="w"> </span><span class="nx">1</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="c"># Backup, copy, restart</span><span class="w">
+</span><span class="n">Copy-Item</span><span class="w"> </span><span class="s2">"</span><span class="nv">$installDir</span><span class="s2">\*.exe"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$backupDir</span><span class="s2">\"</span><span class="w"> </span><span class="nt">-Force</span><span class="w">
+</span><span class="n">Copy-Item</span><span class="w"> </span><span class="s2">"</span><span class="nv">$sourceDir</span><span class="s2">\*"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$installDir</span><span class="s2">\"</span><span class="w"> </span><span class="nt">-Recurse</span><span class="w"> </span><span class="nt">-Force</span><span class="w">
+</span><span class="n">Start-Service</span><span class="w"> </span><span class="nt">-Name</span><span class="w"> </span><span class="s2">"OpenClawNodeAgent"</span><span class="w">
+</span></code></pre></div></div>
+
+<hr />
+
+<h2 id="lessons-learned">Lessons Learned</h2>
+
+<ol>
+  <li>
+    <p><strong>Automate everything.</strong> If you’re doing it more than twice, script it.</p>
+  </li>
+  <li>
+    <p><strong>Version numbers matter.</strong> Use semantic versioning. Embed it in the assembly. Read it at runtime. Trust nothing else.</p>
+  </li>
+  <li>
+    <p><strong>Signature formats are sacred.</strong> Document them. Test them. Don’t assume.</p>
+  </li>
+  <li>
+    <p><strong>Self-updating agents are worth the effort.</strong> The initial setup takes a day. The time saved over a year? Immeasurable.</p>
+  </li>
+  <li>
+    <p><strong>GitHub Actions is free for public repos.</strong> Use it. Abuse it. Love it.</p>
+  </li>
+</ol>
+
+<hr />
+
+<h2 id="the-result">The Result</h2>
+
+<p>We went from “updating 3 agents takes 2 hours and my sanity” to “push tag, drink coffee, done.”</p>
+
+<p>The agents now form a happy, self-maintaining family—like lobsters emerging from their shells, ready to serve. 🦞</p>
+
+<hr />
+
+<p><em>Next up: Building the package management UI so we can deploy software to endpoints without touching a single machine.</em></p>
+
+<p><strong><a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent">View the project on GitHub →</a></strong></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

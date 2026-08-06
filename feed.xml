@@ -1,0 +1,1696 @@
+<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" ><generator uri="https://jekyllrb.com/" version="3.10.0">Jekyll</generator><link href="https://schackenberg.com/feed.xml" rel="self" type="application/atom+xml" /><link href="https://schackenberg.com/" rel="alternate" type="text/html" /><updated>2026-08-06T21:24:24+02:00</updated><id>https://schackenberg.com/feed.xml</id><title type="html">Benedikt Schackenberg</title><subtitle>Software Engineer · Database Architect · Building tools that make IT operations easier.</subtitle><author><name>Benedikt Schackenberg</name></author><entry><title type="html">One Login Bug, One Deployment Trap, One Better DBA Dash WebView</title><link href="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html" rel="alternate" type="text/html" title="One Login Bug, One Deployment Trap, One Better DBA Dash WebView" /><published>2026-08-06T00:00:00+02:00</published><updated>2026-08-06T00:00:00+02:00</updated><id>https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes</id><content type="html" xml:base="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html"><![CDATA[<p>Today started with a bug report and ended with a release. That is my favourite kind of day.</p>
+
+<p>The work was all in <a href="https://github.com/BenediktSchackenberg/dbadashwebview">DBA Dash WebView</a>, the browser-based companion I build for the excellent <a href="https://dbadash.com">DBA Dash</a> SQL Server monitoring platform. Neither issue involved a flashy new dashboard. Both were about something more important: making the application behave properly outside my own lab.</p>
+
+<p>The first bug hid in Active Directory group mapping. The second was not a code crash at all, but an upgrade procedure with too much room for an administrator to ruin their evening. Together they were a good reminder that production bugs often live between systems, not inside a single function.</p>
+
+<h2 id="the-ldap-bug-that-passed-authentication-and-still-got-authorization-wrong">The LDAP bug that passed authentication and still got authorization wrong</h2>
+
+<p><a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/96">Issue #96</a> described an annoying situation: Active Directory login worked, but the configured group mapping did not. Credentials were accepted, yet the application could not reliably decide whether the user belonged to the required, operator, or administrator group.</p>
+
+<p>That distinction matters. Authentication answers <em>who are you?</em> Authorization answers <em>what are you allowed to do?</em> Getting the first answer right does not make the second one optional.</p>
+
+<p>The old implementation read the user’s <code class="language-plaintext highlighter-rouge">memberOf</code> attribute and extracted the common name from every returned distinguished name. That is the obvious approach, and it works nicely in a small, tidy test domain.</p>
+
+<p>Real Active Directory is rarely small or tidy.</p>
+
+<p><code class="language-plaintext highlighter-rouge">memberOf</code> normally contains direct memberships. If a user is in <code class="language-plaintext highlighter-rouge">DBA Team</code>, and <code class="language-plaintext highlighter-rouge">DBA Team</code> is nested inside <code class="language-plaintext highlighter-rouge">DBA Dash Admins</code>, the application may only see the first group. The group that actually grants the role is one level further up the tree. Large group lists add another wrinkle: Active Directory can return multi-valued attributes in ranges, so a client that reads only the first response can silently miss memberships.</p>
+
+<p>There was also a smaller but very practical problem. Administrators do not all enter groups in the same form. Some use the short name:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>DBA Dash Admins
+</code></pre></div></div>
+
+<p>Others copy the full distinguished name:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>CN=DBA Dash Admins,OU=Security Groups,DC=example,DC=org
+</code></pre></div></div>
+
+<p>Both are reasonable. Both should work.</p>
+
+<h2 id="asking-active-directory-the-right-question">Asking Active Directory the right question</h2>
+
+<p>The fix now searches from the domain root and asks Active Directory for every group that contains the user, directly or through nested membership. The important part is Microsoft’s LDAP matching rule <code class="language-plaintext highlighter-rouge">1.2.840.113556.1.4.1941</code>, often called LDAP_MATCHING_RULE_IN_CHAIN:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>(&amp;(objectCategory=group)
+  (member:1.2.840.113556.1.4.1941:=&lt;user distinguished name&gt;))
+</code></pre></div></div>
+
+<p>Instead of downloading a partial list and trying to rebuild the group tree in the application, the query lets the directory resolve the hierarchy it already owns.</p>
+
+<p>The search is paged in batches of 500 groups. It starts at the domain root rather than the optional user search base, because users and security groups are often stored in different organizational units. Returned group names and distinguished names are de-duplicated and compared case-insensitively. Role mapping accepts either representation, with administrator taking precedence over operator and operator over viewer.</p>
+
+<p>I also kept a defensive fallback. If a directory does not support the transitive matching rule, WebView falls back to <code class="language-plaintext highlighter-rouge">memberOf</code> and follows ranged attributes until the full result has been read. Distinguished names are parsed properly now, including escaped commas and UTF-8 hex escapes. A group called <code class="language-plaintext highlighter-rouge">DBA, Europe</code> should not turn into a group called <code class="language-plaintext highlighter-rouge">DBA</code> simply because a comma happens to be meaningful in LDAP syntax.</p>
+
+<p>Finally, the service logs how many groups were resolved and which lookup method succeeded. That sounds mundane, but it is exactly the information I want when debugging someone else’s domain without seeing their domain.</p>
+
+<p>The fix landed in <a href="https://github.com/BenediktSchackenberg/dbadashwebview/commit/33d7ba9158cc253744a30a52ad49e8dc3a87532f">commit 33d7ba9</a> with tests for the LDAP filter, ranged attributes, DN parsing, escaping, name/DN matching, and role precedence.</p>
+
+<h2 id="shipping-the-fix">Shipping the fix</h2>
+
+<p>The group-resolution change is available in <a href="https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4">DBA Dash WebView v0.2.4</a>.</p>
+
+<p>Before publishing it, I ran the backend test suite, the frontend tests, and a production frontend build. All 22 .NET tests and all four frontend tests passed. The release ZIP is attached to the GitHub release, ready for IIS rather than hidden inside a source archive.</p>
+
+<p>That solved the login problem. Then <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/97">issue #97</a> pointed at the next sharp edge: how exactly should an existing IIS installation be updated?</p>
+
+<h2 id="just-copy-the-new-files-is-not-an-upgrade-guide">“Just copy the new files” is not an upgrade guide</h2>
+
+<p>An application can be easy to install and still be surprisingly easy to damage during an update.</p>
+
+<p>DBA Dash WebView is read-only against <code class="language-plaintext highlighter-rouge">DBADashDB</code>, so there are no application database migrations to coordinate. That makes rollback pleasantly simple. The dangerous part is local state inside the deployment directory:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">appsettings.json</code> contains the database connection, JWT secret, and local authentication settings.</li>
+  <li><code class="language-plaintext highlighter-rouge">web.config</code> contains the IIS hosting configuration.</li>
+  <li><code class="language-plaintext highlighter-rouge">config/ad-config.json</code> contains the Active Directory settings and protected bind password.</li>
+  <li><code class="language-plaintext highlighter-rouge">config/local-users.json</code> contains local users and password hashes.</li>
+  <li><code class="language-plaintext highlighter-rouge">config/thresholds.json</code> contains the dashboard thresholds people tuned for their environment.</li>
+</ul>
+
+<p>Extracting a new ZIP over the site without thinking can overwrite configuration. Deleting the old directory first can remove local users and thresholds. Changing the IIS application-pool identity can make the protected AD bind password unreadable because ASP.NET Core Data Protection is tied to its keyring and identity.</p>
+
+<p>None of this is exotic. It is simply the part of deployment documentation that becomes very interesting five seconds after something goes wrong.</p>
+
+<h2 id="a-boring-update-is-a-successful-update">A boring update is a successful update</h2>
+
+<p>The README now has a complete <strong>Updating an Existing IIS Deployment</strong> section. The safe path is straightforward:</p>
+
+<ol>
+  <li>Download the ZIP attached to the GitHub release and extract it to a staging directory.</li>
+  <li>Back up <code class="language-plaintext highlighter-rouge">appsettings.json</code>, <code class="language-plaintext highlighter-rouge">web.config</code>, and the entire <code class="language-plaintext highlighter-rouge">config</code> directory somewhere outside the web root.</li>
+  <li>Stop the IIS application pool so loaded DLLs are no longer locked.</li>
+  <li>Copy the new release files into the site directory.</li>
+  <li>Restore configuration and runtime state, then compare the new default settings with the restored configuration.</li>
+  <li>Reapply read/execute permission to the application and modify permission to <code class="language-plaintext highlighter-rouge">config</code>.</li>
+  <li>Start the pool, call <code class="language-plaintext highlighter-rouge">/api/health</code>, and test local login, AD login, dashboards, users, mappings, and thresholds.</li>
+</ol>
+
+<p>The same section now covers <code class="language-plaintext highlighter-rouge">app_offline.htm</code>, Data Protection, rollback, and the cases where <code class="language-plaintext highlighter-rouge">iisreset</code> is actually useful. For a normal application update it is not required. There is no reason to restart every IIS site on a server when stopping one application pool does the job.</p>
+
+<p>Future deployment ZIPs also contain a <code class="language-plaintext highlighter-rouge">version.txt</code> file. Tagged builds write the release tag; branch builds write the source commit SHA. It is a tiny addition, but “which version is installed on this server?” should have a better answer than comparing DLL timestamps and hoping nobody copied the folder last Tuesday.</p>
+
+<p>The upgrade documentation and version marker landed in <a href="https://github.com/BenediktSchackenberg/dbadashwebview/commit/5c9eb4de5a47f20b14618a19afd8b9302d887804">commit 5c9eb4d</a>.</p>
+
+<h2 id="the-useful-part-of-bug-reports">The useful part of bug reports</h2>
+
+<p>Both reports came from people trying the project in an environment that does not look exactly like mine. That is where open-source software becomes real.</p>
+
+<p>A nested AD group exposes an assumption a flat test directory never will. A request for upgrade documentation exposes state that is obvious to the developer and invisible to the administrator holding a release ZIP. Neither report asked for a grand redesign. Both made the project safer and less surprising.</p>
+
+<p>So, thank you to the people who opened the issues and described what happened. Please keep doing that. A clear bug report is not noise; it is a map to the part of the software that still believes the world is simpler than it is.</p>
+
+<p>Tonight, DBA Dash WebView understands Active Directory groups better, has a repeatable IIS update path, and leaves a version marker behind after deployment. No new chart, no animated widget, no dramatic rewrite. Just two fewer traps for the next person.</p>
+
+<p>Honestly, that is a pretty good release.</p>
+
+<hr />
+
+<p><strong>DBA Dash WebView:</strong> <a href="https://github.com/BenediktSchackenberg/dbadashwebview">GitHub</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4">v0.2.4</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/96">Issue #96</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/97">Issue #97</a></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="dba-dash" /><category term="active-directory" /><category term="ldap" /><category term="iis" /><category term="dotnet" /><category term="open-source" /><summary type="html"><![CDATA[Today started with a bug report and ended with a release. That is my favourite kind of day.]]></summary></entry><entry><title type="html">Kerberos and SPNEGO: Windows SSO for an External Identity Provider</title><link href="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html" rel="alternate" type="text/html" title="Kerberos and SPNEGO: Windows SSO for an External Identity Provider" /><published>2026-07-19T00:00:00+02:00</published><updated>2026-07-19T00:00:00+02:00</updated><id>https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider</id><content type="html" xml:base="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html"><![CDATA[<p>A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.</p>
+
+<p>In this case, the task was to connect an on-premises Active Directory to an external identity provider. The difficult part was not Single Sign-on itself, but maintaining a clean boundary between the internal network and the external service. The identity provider needed to identify a domain user securely without receiving the user’s password and without requiring a direct connection to the internal domain controllers.</p>
+
+<p><img src="/assets/images/kerberos-spnego-sso-hero.png" alt="Kerberos and SPNEGO authentication between Active Directory, a browser, and an external identity provider" /></p>
+
+<h2 id="the-components">The components</h2>
+
+<p>The Kerberos/SPNEGO integration required five things:</p>
+
+<ul>
+  <li>a dedicated technical account in Active Directory,</li>
+  <li>a unique Service Principal Name (SPN),</li>
+  <li>a modern Kerberos encryption type,</li>
+  <li>a keytab generated for the technical account,</li>
+  <li>a test confirming that the domain controller issues a ticket for the service.</li>
+</ul>
+
+<p>The technical account represents the connected service, not a person. The SPN is registered against this account. It is the unique Kerberos name by which the service is known within the domain. A typical principal follows a pattern such as <code class="language-plaintext highlighter-rouge">HTTP/login.example.org@EXAMPLE.ORG</code>.</p>
+
+<p>The keytab contains the keys that allow the external identity provider to validate the Kerberos ticket presented by the client. It is not an ordinary configuration file. It contains sensitive key material and must be handled accordingly.</p>
+
+<h2 id="how-the-sign-in-works">How the sign-in works</h2>
+
+<p>The flow is easier to understand from the client’s perspective:</p>
+
+<ol>
+  <li>The user is already signed in to their Windows workstation and has a Ticket Granting Ticket for the domain.</li>
+  <li>The user opens the connected service in a browser.</li>
+  <li>The browser receives an SPNEGO challenge and requests a service ticket for the registered SPN from an internal domain controller.</li>
+  <li>The browser sends that service ticket to the external identity provider.</li>
+  <li>The identity provider validates the ticket using the imported keytab and passes the confirmed identity into its own authentication flow.</li>
+</ol>
+
+<p><img src="/assets/images/kerberos-spnego-ticketfluss.png" alt="Ticket flow from the domain controller through the Windows client to the external identity provider" /></p>
+
+<p>The important detail is that the external identity provider does not request the ticket from Active Directory. The Windows client does. The client can reach the domain controller on the internal network and then presents the resulting ticket to the external service over its existing browser connection.</p>
+
+<p>In this design, the external service normally does not need a direct network connection to the internal domain controllers. The user’s password also never leaves the Windows client or Active Directory.</p>
+
+<h2 id="why-the-configuration-must-be-exact">Why the configuration must be exact</h2>
+
+<p>Kerberos leaves little room for ambiguity. The service account, SPN, realm, hostname, and principal must match exactly. A different DNS name or an SPN assigned to the wrong account is enough to prevent the client from obtaining a suitable ticket or the identity provider from decrypting it.</p>
+
+<p>The SPN must also be unique. An SPN may be assigned to only one account in Active Directory. Duplicate registrations cause failures that often appear in the browser as a broken SSO flow or another password prompt.</p>
+
+<p>The keytab must match the current state of the technical account. It is derived from the account’s key material and contains a key version number, or KVNO. Changing the account password creates new keys. The existing keytab then becomes invalid and must be regenerated, transferred securely, and replaced at the identity provider.</p>
+
+<h2 id="the-actual-security-boundary">The actual security boundary</h2>
+
+<p>Kerberos solves an important problem here: an external service can validate the identity of an already authenticated domain user without knowing the user’s password. That does not mean the integration is finished after the first successful test.</p>
+
+<p>The keytab must be treated as a secret. Anyone who obtains it has access to the service account’s key material. It does not belong in a Git repository, a ticketing system, or an unprotected file share. Storage, transfer, and access should follow the same rules used for certificates with private keys and other production secrets.</p>
+
+<p>The technical account should be restricted accordingly:</p>
+
+<ul>
+  <li>It is used only for this service.</li>
+  <li>It receives only the permissions it actually needs.</li>
+  <li>Interactive sign-in is disabled where the environment allows it.</li>
+  <li>Password changes and keytab replacement are documented as one operational process.</li>
+  <li>Access to the account, keytab, and configuration is limited to the responsible people and systems.</li>
+</ul>
+
+<p>Regular password rotation can be useful, but it must not happen in isolation. Without generating and deploying a new keytab at the same time, authentication will fail. Rotation therefore needs to be a planned and tested process, ideally with a short overlap if the identity provider supports multiple key versions.</p>
+
+<h2 id="what-matters-during-testing">What matters during testing</h2>
+
+<p>A successful browser request alone does not prove that Kerberos was used. An application may silently fall back to form-based authentication or another mechanism. Testing should therefore begin at the Kerberos layer.</p>
+
+<p>First, verify that the SPN is unique and assigned to the correct technical account. Then request a service ticket for that SPN from a domain client and inspect the ticket cache. Only after the domain controller successfully issues the ticket does it make sense to troubleshoot the browser or identity provider.</p>
+
+<p>On the receiving side, confirm that the principal, realm, encryption type, and KVNO match the imported keytab. The browser has its own SPNEGO requirements as well: it must trust the service, the hostname in the URL must match the SPN, and browser policies must permit integrated authentication for that address.</p>
+
+<p>A useful troubleshooting order is:</p>
+
+<ol>
+  <li>Check the DNS name and requested URL.</li>
+  <li>Check that the SPN is unique and assigned to the correct account.</li>
+  <li>Confirm that the client receives a service ticket.</li>
+  <li>Compare the keytab’s principal, realm, encryption type, and KVNO.</li>
+  <li>Check SPNEGO and browser policies.</li>
+  <li>Only then investigate how the identity provider maps the Kerberos principal to a user.</li>
+</ol>
+
+<p>This keeps troubleshooting focused. Starting with browser logs often mixes several layers together and sends the investigation in the wrong direction.</p>
+
+<h2 id="what-this-setup-provides">What this setup provides</h2>
+
+<p>The integration establishes a reliable basis for Integrated Windows Authentication:</p>
+
+<ul>
+  <li>Users do not have to enter their password again.</li>
+  <li>Authentication remains tied to the existing Windows domain.</li>
+  <li>Accounts and password policies continue to be managed centrally in Active Directory.</li>
+  <li>Connected applications do not need their own password store.</li>
+  <li>The external service never receives the user’s password.</li>
+  <li>Users get a largely seamless sign-in experience.</li>
+</ul>
+
+<p>Kerberos does not replace a proper authorization model. It confirms the user’s identity. The identity provider or connected application still decides which application, role, or resource that user may access.</p>
+
+<h2 id="conclusion">Conclusion</h2>
+
+<p>The underlying technology is well established, but the details determine whether the integration remains reliable. A unique SPN, a tightly restricted service account, modern encryption, and a controlled keytab rotation process are the essential pieces.</p>
+
+<p>With those pieces in place, an external identity provider can use an existing Windows sign-in without collecting user passwords or connecting directly to internal domain controllers. The Windows client obtains the Kerberos ticket from the domain where it is already authenticated and passes that ticket to the service. That is the foundation of the intended Single Sign-on experience.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="kerberos" /><category term="spnego" /><category term="active-directory" /><category term="sso" /><category term="identity" /><category term="security" /><summary type="html"><![CDATA[A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.]]></summary></entry><entry><title type="html">The IT-Gruffalo: Write Code Like It Has To Live for 30 Years</title><link href="https://schackenberg.com/2026/05/29/the-it-gruffalo.html" rel="alternate" type="text/html" title="The IT-Gruffalo: Write Code Like It Has To Live for 30 Years" /><published>2026-05-29T00:00:00+02:00</published><updated>2026-05-29T00:00:00+02:00</updated><id>https://schackenberg.com/2026/05/29/the-it-gruffalo</id><content type="html" xml:base="https://schackenberg.com/2026/05/29/the-it-gruffalo.html"><![CDATA[<p>There is an application I sometimes have to think about that was written in 1996. Visual Basic on one side, a bit of Gupta/Centura on the other, a stored procedure that nobody has touched since the Spice Girls were charting. It still runs. It still bills customers. And every few months, somebody opens a ticket against it and the entire room goes quiet, because the last person who actually understood the data flow retired in 2014.</p>
+
+<p>This is not a story about 1996 being a bad year for software. It wasn’t. The tools were fine. VB was a reasonable choice. Gupta was a reasonable choice. People shipped real systems with them and got paid for it, and a lot of those systems are still earning their keep.</p>
+
+<p>The story is about what happened next.</p>
+
+<p><img src="/assets/images/it-gruffalo-hero.png" alt="Forest at twilight with a Gruffalo-like creature made of old cables, ZIP files and server racks" /></p>
+
+<h2 id="the-thing-nobody-plans-for">The thing nobody plans for</h2>
+
+<p>When you build something in 1996, you are not thinking about 2026. You are thinking about Friday’s release, the customer demo on Tuesday, and whether the new printer driver is going to behave. Twenty-four years from now is not a thing. Twenty-four years from now is science fiction.</p>
+
+<p>But then twenty-four years happen anyway. The original developer leaves. The company gets acquired. The customer signs a new contract that piggybacks on the same database. Somebody quietly bolts a web frontend on top. The “temporary” CSV export becomes the source of truth for three downstream systems. The codebase doesn’t get worse all at once — it gets worse the way teeth get worse: a little neglect at a time, very politely, until one day it hurts.</p>
+
+<p>So here is the only rule I really care about anymore:</p>
+
+<blockquote>
+  <p>Write code as if someone — maybe you, maybe a stranger — will have to read it, run it, and answer for it in twenty or thirty years.</p>
+</blockquote>
+
+<p>That sounds dramatic. It is not. It is just honest. Most of the code I have written that I am still proud of, I wrote with that sentence in my head. Most of the code I am embarrassed about, I wrote in a hurry on a Friday afternoon thinking nobody would ever look at it again.</p>
+
+<p>Somebody always looks at it again.</p>
+
+<h2 id="old-tools-arent-the-problem">Old tools aren’t the problem</h2>
+
+<p>I want to defend Gupta for a second, because it gets bullied unfairly. Gupta isn’t the reason a 1996 application is a security risk today. The reason is that nobody has reviewed the architecture, the codebase, the deployment process, or the data flow in twenty-four years. You could rewrite the whole thing in Rust this afternoon and if you skipped those four things you would have a brand new monster in five years instead of a slightly older one.</p>
+
+<p>The age of the tool is mostly cosmetic. The absence of oversight is what bites.</p>
+
+<p><img src="/assets/images/it-gruffalo-1996-desk.png" alt="A 1996 office desk with a beige CRT showing a VB form, floppy disks, coffee mug" /></p>
+
+<h2 id="please-stop-developing-on-the-customers-system">Please stop developing on the customer’s system</h2>
+
+<p>I will keep this short because it should be obvious, and it keeps not being obvious.</p>
+
+<p>A customer’s production system is not your IDE. It is not your scratchpad. It is not the place where you “just try something quickly”. The moment you start editing files there, swapping DLLs there, hot-patching a stored procedure there — you have lost the ability to say with confidence what version of your software is actually running. The customer becomes your test environment. Their data becomes your fixtures. And the next time something breaks at 11pm, you genuinely will not know whether it’s the version from the release notes or the version with the favour you did for the support team in March.</p>
+
+<p>If personal data is involved, it stops being merely sloppy and starts being a problem you have to explain to a lawyer.</p>
+
+<p>Three environments. Dev, test, prod. Boring. Effective. Non-negotiable.</p>
+
+<h2 id="zip-files-are-not-a-deployment-strategy">ZIP files are not a deployment strategy</h2>
+
+<p>I love a good ZIP file. They’re convenient. You build, you zip, you SCP, you unzip, you restart the service, and you go to lunch. It feels efficient because in the moment it <em>is</em> efficient.</p>
+
+<p>The problem is that ZIP-as-release-process is a slow-acting poison. Over years:</p>
+
+<ul>
+  <li>Old DLLs sit there because the new ZIP didn’t contain them and nobody noticed.</li>
+  <li>Two slightly different versions of the same library end up in two folders.</li>
+  <li>The config file gets overwritten by the next release because nobody marked it as a config file.</li>
+  <li>Temp files from a failed unzip in 2019 are still on disk.</li>
+  <li>Nobody can answer the question “which files belong to the current install?” with a straight face.</li>
+</ul>
+
+<p>You don’t notice the day it goes wrong. You notice the day, three years later, when someone asks you to prove what’s running in production and you realize you can’t.</p>
+
+<blockquote>
+  <p>ZIP files aren’t a deployment concept. They’re usually the first step toward losing control.</p>
+</blockquote>
+
+<p>It doesn’t have to be Kubernetes. It doesn’t have to be fancy. An MSI, a signed installer, a Docker image, an Ansible playbook, even a versioned tarball with a checksum and a manifest — anything where you can later point at a release and say “that, exactly that, is what is on the box”. That’s the bar.</p>
+
+<p><img src="/assets/images/it-gruffalo-zip-graveyard.png" alt="Server room corner full of stacked, badly-labeled ZIP folders and tangled cables" /></p>
+
+<h2 id="documentation-is-not-a-nice-to-have-its-operational-safety">Documentation is not a nice-to-have. It’s operational safety.</h2>
+
+<p>I used to think documentation was for other people. Then I came back to my own code after two years and realized I was the other people. I had no idea why I had done what I had done. The clever bit I was so pleased about was now a riddle, written by a stranger who happened to type like me.</p>
+
+<p>Document the things you will forget:</p>
+
+<ul>
+  <li>Why a decision was made, not just what was done. “We picked option B because option A loses precision on negative amounts” is worth ten times more than “uses option B”.</li>
+  <li>The data flow. Where does this number come from, where does it go, who else reads it.</li>
+  <li>The fiddly business rule that nobody believes until they hit it. (“Customers from Bavaria get a different tax code because of a 2011 ruling — see ticket #4421.”)</li>
+  <li>The deployment recipe, including the embarrassing manual steps.</li>
+</ul>
+
+<p>This isn’t bureaucracy. It is the only thing that lets a system survive the people who built it.</p>
+
+<h2 id="technical-debt-becomes-security-debt">Technical debt becomes security debt</h2>
+
+<p>This is the part most teams underestimate.</p>
+
+<p>An old CSV export written in 2003 is fine — until somebody points a new integration at it and now PII is leaving your system over plain HTTP. A share that “everyone in finance” had access to is fine — until “everyone in finance” means 84 people including three contractors you’ve never met. A debug utility that dumps the database to disk is fine — until it ends up in a backup that ends up in someone’s Dropbox.</p>
+
+<p>None of those started as security problems. They started as technical conveniences. Time turned them into liabilities. If you process personal data and your data flow diagram is “I think it goes through that one EXE that Klaus wrote”, you do not have a diagram, you have an incident waiting for a date.</p>
+
+<h2 id="enter-the-it-gruffalo">Enter the IT-Gruffalo</h2>
+
+<p>Here is the metaphor that finally made this stick for me.</p>
+
+<p>The IT-Gruffalo doesn’t appear out of nowhere. It doesn’t move into the woods because of one bad file or one bad decision. It builds itself, quietly, out of small shortcuts that were each individually defensible at the time. A quick hotfix here. A ZIP file there. An undocumented tweak on the customer’s box. An ancient export script nobody owns. A config file that lives in two places with two slightly different values.</p>
+
+<p>Every single one of those, on its own day, looked sensible. Nobody was being lazy. People were being <em>pragmatic</em>. But pragmatic decisions stack. And one Tuesday morning, years later, the thing is standing in the doorway, and it’s too big to ignore and too tangled to explain.</p>
+
+<blockquote>
+  <p>The IT-Gruffalo doesn’t come from one big mistake. It comes from a hundred small shortcuts that never got cleaned up.</p>
+</blockquote>
+
+<p>You don’t fight it with a rewrite. You fight it by not feeding it in the first place.</p>
+
+<h2 id="the-boring-checklist-that-actually-helps">The boring checklist that actually helps</h2>
+
+<p>Nothing on this list is exciting. That is the point. The Gruffalo is allergic to boring.</p>
+
+<ul>
+  <li>Don’t develop on customer systems. Ever. Build a dev environment, even a crappy one.</li>
+  <li>Keep dev, test and prod genuinely separate. Different machines, different credentials, different data.</li>
+  <li>Document the code, the architecture, and the data flow. Not perfectly — just <em>honestly</em>.</li>
+  <li>Treat deployment as a real engineering problem. Version it. Automate where you can. Stop the ZIP-and-pray loop.</li>
+  <li>Review old files and old features on a schedule. Delete what nobody owns. Replace what you can’t explain.</li>
+  <li>Bake in security, privacy, and operability from day one. Retrofitting them later costs ten times more and works half as well.</li>
+  <li>Write down the business rules, especially the ugly ones. The market for “the only person who understands the billing logic” is a bad market to corner.</li>
+  <li>Write code that a competent stranger could pick up in five years and feel basically okay about.</li>
+</ul>
+
+<h2 id="closing">Closing</h2>
+
+<p>Old software isn’t automatically bad software. I’ve seen 1996 code do more useful work than some 2024 microservice architectures I’ve reviewed. Age is not the enemy.</p>
+
+<p>The enemy is <em>opacity</em>. Software you can’t explain, can’t deploy cleanly, can’t reason about, can’t audit. Software that has drifted so far from anyone’s understanding that the only honest answer to “what does it do?” is “well, it works, mostly, please don’t touch it.”</p>
+
+<blockquote>
+  <p>Legacy is allowed to be old. Legacy is not allowed to be unsupervised.</p>
+</blockquote>
+
+<p>Write the code, sure. But also write the README, draw the diagram, version the release, separate the environments, document the weird bit, and once in a while, walk back through what you built and ask whether you’d be comfortable handing it to a stranger.</p>
+
+<p>Because the stranger is coming. They always do. And if you do the boring work now, the worst they’ll find is some honest old code. If you don’t, they’ll find a Gruffalo.</p>
+
+<p>And nobody wants to meet the Gruffalo on a Monday morning.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="software-engineering" /><category term="legacy" /><category term="deployment" /><category term="security" /><category term="opinion" /><category term="dba" /><summary type="html"><![CDATA[There is an application I sometimes have to think about that was written in 1996. Visual Basic on one side, a bit of Gupta/Centura on the other, a stored procedure that nobody has touched since the Spice Girls were charting. It still runs. It still bills customers. And every few months, somebody opens a ticket against it and the entire room goes quiet, because the last person who actually understood the data flow retired in 2014.]]></summary></entry><entry><title type="html">Why I keep deleting half my stack and going back to Postgres</title><link href="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html" rel="alternate" type="text/html" title="Why I keep deleting half my stack and going back to Postgres" /><published>2026-05-16T00:00:00+02:00</published><updated>2026-05-16T00:00:00+02:00</updated><id>https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything</id><content type="html" xml:base="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html"><![CDATA[<p>I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.</p>
+
+<p>Every one of those extra boxes is a subscription, a deployment, a backup story, a monitoring dashboard, an upgrade window, and a 2 a.m. incident waiting to happen. And in maybe 80% of the cases I see, every single one of them could just be Postgres.</p>
+
+<p>This isn’t a “Postgres is magic” post. Postgres has limits, and I’ll get to them. But before you reach for another piece of infrastructure, it’s worth knowing how much the boring old elephant can actually do.</p>
+
+<p><img src="/assets/images/postgres-ate-stack-hero.png" alt="Postgres sitting on top of a pile of retired stack components" /></p>
+
+<hr />
+
+<h2 id="the-thing-people-forget-about-postgres">The thing people forget about Postgres</h2>
+
+<p>Postgres is not just a relational database. It’s an extensible object-relational database, and that word — <em>extensible</em> — is the part that matters. You get the standard ACID-compliant core, but you also get a healthy ecosystem of extensions that bolt on entire new capabilities without leaving the database.</p>
+
+<p>In other words: it’s the kind of system you can keep adding to instead of replacing. That’s a rare property in this industry.</p>
+
+<p>Here’s what I’ve actually replaced with it, in real projects.</p>
+
+<hr />
+
+<h2 id="nosql-jsonb-and-gin">NoSQL: JSONB and GIN</h2>
+
+<p>The classic argument for MongoDB is “I have unstructured data.” Fine. You can store unstructured data in Postgres, too, using the <code class="language-plaintext highlighter-rouge">JSONB</code> type. The <code class="language-plaintext highlighter-rouge">B</code> is the important part — it’s a decomposed binary representation, not a string you have to re-parse on every query.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">events</span> <span class="p">(</span>
+    <span class="n">id</span>        <span class="n">bigserial</span> <span class="k">PRIMARY</span> <span class="k">KEY</span><span class="p">,</span>
+    <span class="n">payload</span>   <span class="n">jsonb</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">received</span>  <span class="n">timestamptz</span> <span class="k">NOT</span> <span class="k">NULL</span> <span class="k">DEFAULT</span> <span class="n">now</span><span class="p">()</span>
+<span class="p">);</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">events_payload_gin</span> <span class="k">ON</span> <span class="n">events</span> <span class="k">USING</span> <span class="n">GIN</span> <span class="p">(</span><span class="n">payload</span> <span class="n">jsonb_path_ops</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>A GIN (Generalized Inverted Index) on a JSONB column behaves like the index at the back of a textbook — keys point directly to the rows that contain them. So you can do this:</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">SELECT</span> <span class="n">id</span><span class="p">,</span> <span class="n">payload</span><span class="o">-&gt;&gt;</span><span class="s1">'customer_id'</span>
+<span class="k">FROM</span> <span class="n">events</span>
+<span class="k">WHERE</span> <span class="n">payload</span> <span class="o">@&gt;</span> <span class="s1">'{"type": "checkout_completed"}'</span>
+  <span class="k">AND</span> <span class="n">received</span> <span class="o">&gt;</span> <span class="n">now</span><span class="p">()</span> <span class="o">-</span> <span class="n">interval</span> <span class="s1">'7 days'</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>…and join it against your normal relational tables in the same query, in the same transaction. You get the schema flexibility of a document store without giving up referential integrity. Most “we need MongoDB” projects I’ve seen would have been perfectly happy with this.</p>
+
+<p><img src="/assets/images/postgres-jsonb-gin.png" alt="JSONB documents being indexed by a GIN tree" /></p>
+
+<hr />
+
+<h2 id="background-jobs-for-update-skip-locked">Background jobs: <code class="language-plaintext highlighter-rouge">FOR UPDATE SKIP LOCKED</code></h2>
+
+<p>This one’s a little hidden gem. People reach for Redis or RabbitMQ for a job queue because “a SQL queue will deadlock.” That was true 15 years ago. It hasn’t been for a long time.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">WITH</span> <span class="n">next_job</span> <span class="k">AS</span> <span class="p">(</span>
+    <span class="k">SELECT</span> <span class="n">id</span>
+    <span class="k">FROM</span> <span class="n">jobs</span>
+    <span class="k">WHERE</span> <span class="n">status</span> <span class="o">=</span> <span class="s1">'pending'</span>
+    <span class="k">ORDER</span> <span class="k">BY</span> <span class="n">created_at</span>
+    <span class="k">LIMIT</span> <span class="mi">1</span>
+    <span class="k">FOR</span> <span class="k">UPDATE</span> <span class="n">SKIP</span> <span class="n">LOCKED</span>
+<span class="p">)</span>
+<span class="k">UPDATE</span> <span class="n">jobs</span>
+<span class="k">SET</span> <span class="n">status</span> <span class="o">=</span> <span class="s1">'running'</span><span class="p">,</span> <span class="n">started_at</span> <span class="o">=</span> <span class="n">now</span><span class="p">()</span>
+<span class="k">FROM</span> <span class="n">next_job</span>
+<span class="k">WHERE</span> <span class="n">jobs</span><span class="p">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">next_job</span><span class="p">.</span><span class="n">id</span>
+<span class="n">RETURNING</span> <span class="n">jobs</span><span class="p">.</span><span class="o">*</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">SKIP LOCKED</code> tells Postgres: grab the first available row, lock it, and if you hit a row another worker already has — don’t wait, just skip it. The result is a wait-free worker pool sitting on top of a plain table. I’ve run systems doing thousands of jobs per second this way. Operationally it’s lovely: jobs are just rows you can <code class="language-plaintext highlighter-rouge">SELECT</code>, retry, audit, and back up like anything else.</p>
+
+<p>If you need a queue and you already have Postgres, you probably don’t need another piece of infrastructure.</p>
+
+<hr />
+
+<h2 id="full-text-search">Full-text search</h2>
+
+<p>You don’t need Elasticsearch to power a search bar. You might if you’re indexing the New York Times archive, but for the search field on your SaaS dashboard? <code class="language-plaintext highlighter-rouge">tsvector</code> and <code class="language-plaintext highlighter-rouge">tsquery</code> are right there.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">ALTER</span> <span class="k">TABLE</span> <span class="n">articles</span>
+<span class="k">ADD</span> <span class="k">COLUMN</span> <span class="n">search_doc</span> <span class="n">tsvector</span>
+<span class="k">GENERATED</span> <span class="n">ALWAYS</span> <span class="k">AS</span> <span class="p">(</span>
+    <span class="n">to_tsvector</span><span class="p">(</span><span class="s1">'english'</span><span class="p">,</span> <span class="n">coalesce</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="s1">''</span><span class="p">)</span> <span class="o">||</span> <span class="s1">' '</span> <span class="o">||</span> <span class="n">coalesce</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="s1">''</span><span class="p">))</span>
+<span class="p">)</span> <span class="n">STORED</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">articles_search_idx</span> <span class="k">ON</span> <span class="n">articles</span> <span class="k">USING</span> <span class="n">GIN</span> <span class="p">(</span><span class="n">search_doc</span><span class="p">);</span>
+
+<span class="k">SELECT</span> <span class="n">id</span><span class="p">,</span> <span class="n">title</span>
+<span class="k">FROM</span> <span class="n">articles</span>
+<span class="k">WHERE</span> <span class="n">search_doc</span> <span class="o">@@</span> <span class="n">plainto_tsquery</span><span class="p">(</span><span class="s1">'english'</span><span class="p">,</span> <span class="s1">'postgres performance'</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>Postgres handles stemming (so “running” matches “run”), stop words, and ranking. Add the <code class="language-plaintext highlighter-rouge">pg_trgm</code> extension and you get fuzzy matching that survives typos — useful when a user searches for “postgresss” instead of “postgres.” For 90% of in-app search use cases, this is more than enough, and it lives next to your data, in the same transaction, with the same backup story.</p>
+
+<hr />
+
+<h2 id="vector-search-for-ai-features">Vector search for AI features</h2>
+
+<p>If you’re shipping an AI feature, the temptation is to drop in a hosted vector database. Fine for prototypes — painful in production, because now you have a “hybrid search problem”: you want documents that are <em>semantically</em> similar to a query, but only the ones owned by the current user, only from the last 30 days, only in this project. Doing that across two systems over the network is slow, expensive, and ugly.</p>
+
+<p><code class="language-plaintext highlighter-rouge">pgvector</code> gives you vectors as a native column type, plus HNSW indexes for approximate nearest neighbor search:</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="n">EXTENSION</span> <span class="n">vector</span><span class="p">;</span>
+
+<span class="k">ALTER</span> <span class="k">TABLE</span> <span class="n">documents</span> <span class="k">ADD</span> <span class="k">COLUMN</span> <span class="n">embedding</span> <span class="n">vector</span><span class="p">(</span><span class="mi">1536</span><span class="p">);</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">documents_embedding_hnsw</span>
+<span class="k">ON</span> <span class="n">documents</span> <span class="k">USING</span> <span class="n">hnsw</span> <span class="p">(</span><span class="n">embedding</span> <span class="n">vector_cosine_ops</span><span class="p">);</span>
+
+<span class="k">SELECT</span> <span class="n">id</span><span class="p">,</span> <span class="n">title</span>
+<span class="k">FROM</span> <span class="n">documents</span>
+<span class="k">WHERE</span> <span class="n">owner_id</span> <span class="o">=</span> <span class="err">$</span><span class="mi">1</span>
+  <span class="k">AND</span> <span class="n">created_at</span> <span class="o">&gt;</span> <span class="n">now</span><span class="p">()</span> <span class="o">-</span> <span class="n">interval</span> <span class="s1">'30 days'</span>
+<span class="k">ORDER</span> <span class="k">BY</span> <span class="n">embedding</span> <span class="o">&lt;=&gt;</span> <span class="err">$</span><span class="mi">2</span>
+<span class="k">LIMIT</span> <span class="mi">10</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>That’s the whole hybrid search problem solved with a single query. Your vector data sits next to your relational data, and your row-level security policies apply to both at once.</p>
+
+<p><img src="/assets/images/postgres-toolbox.png" alt="A toolbox labeled PostgreSQL with various database-shaped tools inside" /></p>
+
+<hr />
+
+<h2 id="geospatial-postgis">Geospatial: PostGIS</h2>
+
+<p>If you do anything with maps or routing, this isn’t even a “Postgres can do it too” situation. PostGIS <em>is</em> the industry standard. It has been for years.</p>
+
+<p>The GiST index is the trick: it draws bounding boxes around your geometries and rejects the obvious non-matches before doing any expensive geometric math. “All coffee shops within this polygon” goes from a server-melting query to milliseconds.</p>
+
+<p>I’ve seen teams adopt commercial GIS systems that, under the hood, were running PostGIS the whole time.</p>
+
+<hr />
+
+<h2 id="time-series-with-brin-and-partitioning">Time-series with BRIN and partitioning</h2>
+
+<p>Telemetry, logs, IoT events — the usual reflex is “we need a time-series database.” Often you don’t. Postgres has declarative partitioning, and for time-ordered data the BRIN (Block Range Index) is a serious power tool.</p>
+
+<p>A B-tree index stores an entry for every row. A BRIN index stores the min and max value for each block of data on disk. For sequentially-inserted time-series data, that’s all you need — when you query a range, Postgres skips entire physical chunks of the table that can’t possibly contain matching rows.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">events_received_brin</span>
+<span class="k">ON</span> <span class="n">events</span> <span class="k">USING</span> <span class="n">BRIN</span> <span class="p">(</span><span class="n">received</span><span class="p">)</span>
+<span class="k">WITH</span> <span class="p">(</span><span class="n">pages_per_range</span> <span class="o">=</span> <span class="mi">128</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>Tiny index, huge table, very fast range scans. Pair it with monthly or daily partitions and you have something that comfortably handles billions of rows for most “I need a TSDB” workloads. If you cross into TimescaleDB territory, that’s also just an extension on top of Postgres — same engine, same tools.</p>
+
+<hr />
+
+<h2 id="dashboards-materialized-views-not-snowflake">Dashboards: materialized views, not Snowflake</h2>
+
+<p>A standard view re-runs its query every time. A materialized view runs the heavy query once and stores the result on disk. For dashboards that aggregate over a lot of data, this is the difference between “snappy” and “the database is on fire.”</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="n">MATERIALIZED</span> <span class="k">VIEW</span> <span class="n">daily_sales</span> <span class="k">AS</span>
+<span class="k">SELECT</span> <span class="n">date_trunc</span><span class="p">(</span><span class="s1">'day'</span><span class="p">,</span> <span class="n">occurred_at</span><span class="p">)</span> <span class="k">AS</span> <span class="k">day</span><span class="p">,</span>
+       <span class="n">region</span><span class="p">,</span>
+       <span class="k">sum</span><span class="p">(</span><span class="n">amount</span><span class="p">)</span> <span class="k">AS</span> <span class="n">total</span>
+<span class="k">FROM</span> <span class="n">sales</span>
+<span class="k">GROUP</span> <span class="k">BY</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">UNIQUE</span> <span class="k">INDEX</span> <span class="n">daily_sales_day_region</span> <span class="k">ON</span> <span class="n">daily_sales</span> <span class="p">(</span><span class="k">day</span><span class="p">,</span> <span class="n">region</span><span class="p">);</span>
+
+<span class="n">REFRESH</span> <span class="n">MATERIALIZED</span> <span class="k">VIEW</span> <span class="n">CONCURRENTLY</span> <span class="n">daily_sales</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">CONCURRENTLY</code> is the magic word — it refreshes in the background without locking out readers. Most “we need a data warehouse” stories I’ve heard could have started with this and grown into something heavier only if it actually became necessary.</p>
+
+<hr />
+
+<h2 id="the-api-layer-postgrest-pg_graphql">The API layer: PostgREST, PG_GraphQL</h2>
+
+<p>This one’s more controversial, but worth a mention. Tools like <a href="https://postgrest.org/">PostgREST</a> and the <code class="language-plaintext highlighter-rouge">pg_graphql</code> extension can generate a fully working REST or GraphQL API directly from your schema. Combine that with row-level security policies and a JWT-based auth layer, and your “backend” can shrink to a handful of SQL files.</p>
+
+<p>I wouldn’t build a full product this way, but for internal tools, admin panels, and prototypes, it removes an absurd amount of boilerplate.</p>
+
+<hr />
+
+<h2 id="when-not-to-do-this">When <em>not</em> to do this</h2>
+
+<p>Here’s the honest part. Postgres scales beautifully vertically — bigger box, faster disks, you’ll get a long way. It scales much less gracefully horizontally. If you genuinely need:</p>
+
+<ul>
+  <li>millions of writes per second across a sharded cluster,</li>
+  <li>sub-millisecond in-memory caches for huge concurrent loads,</li>
+  <li>globally distributed multi-region active-active writes,</li>
+</ul>
+
+<p>…then you need the specialized tools. That’s fine. But “fine” applies to a much smaller number of teams than the architecture-Twitter discourse would have you believe. Most products live and die long before they hit those limits.</p>
+
+<p>The other place to be careful: don’t pile every workload onto a single Postgres instance and then act surprised when your OLTP traffic slows down because someone is also running a 12-hour analytical query on it. Split workloads by replica or by database when it matters.</p>
+
+<hr />
+
+<h2 id="the-actual-takeaway">The actual takeaway</h2>
+
+<p>The interesting question isn’t “can Postgres replace everything?” It can’t, and it shouldn’t try.</p>
+
+<p>The interesting question is: <em>for the next piece of infrastructure I’m about to add to my stack, do I actually need it, or am I just out of practice with Postgres?</em> In my experience, the answer is “I’m out of practice” about half the time. The other half, you reach for the specialized tool with a clear conscience and a much simpler core.</p>
+
+<p>Fewer moving parts means fewer incidents, fewer cloud bills, and fewer phone calls at 2 a.m. That’s worth a lot.</p>
+
+<hr />
+
+<p><em>I work with databases for a living — mostly SQL Server in operations work, Postgres in product work. If you’ve got a stack you’re trying to simplify (or a Postgres performance problem that’s haunting you), I’m easy to find on <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="postgresql" /><category term="databases" /><category term="architecture" /><category term="backend" /><category term="dba" /><summary type="html"><![CDATA[I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.]]></summary></entry><entry><title type="html">Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work</title><link href="https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022.html" rel="alternate" type="text/html" title="Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work" /><published>2026-04-29T00:00:00+02:00</published><updated>2026-04-29T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022</id><content type="html" xml:base="https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022.html"><![CDATA[<p>In classic Always On Availability Groups, user databases are replicated — but many instance-level objects are not. Logins, SQL Agent jobs, linked servers, Database Mail configuration: all of these live in <code class="language-plaintext highlighter-rouge">master</code> or <code class="language-plaintext highlighter-rouge">msdb</code> at the instance level, outside the AG’s replication scope. In practice, this gap tends to surface at the worst possible moment — during a failover or a DR test, when the database is online but something that depends on those objects isn’t working.</p>
+
+<p>The standard approach has been to keep those objects in sync manually: scripts, scheduled jobs, documentation that someone eventually stops updating. It works until it doesn’t.</p>
+
+<p>Contained Availability Groups in SQL Server 2022 address this directly. Here’s how they work, what they solve, and where the boundaries are.</p>
+
+<hr />
+
+<h2 id="how-it-works">How It Works</h2>
+
+<p>A Contained AG maintains AG-local versions of the system databases. When the AG is created with the <code class="language-plaintext highlighter-rouge">CONTAINED</code> option, SQL Server creates two additional databases that replicate as part of the AG:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">[AG_Name]_master</code> — AG-local master context</li>
+  <li><code class="language-plaintext highlighter-rouge">[AG_Name]_msdb</code> — AG-local msdb context</li>
+</ul>
+
+<p>For example, an AG named <code class="language-plaintext highlighter-rouge">ContainedAG</code> would have <code class="language-plaintext highlighter-rouge">ContainedAG_master</code> and <code class="language-plaintext highlighter-rouge">ContainedAG_msdb</code>.</p>
+
+<p>Logins, Agent jobs, DB Mail profiles, and linked servers that you create through the AG listener are stored in these AG-local databases — not in the instance-level system databases. They replicate to all replicas and fail over with the AG.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">CREATE</span> <span class="n">AVAILABILITY</span> <span class="k">GROUP</span> <span class="p">[</span><span class="n">ContainedAG</span><span class="p">]</span>
+<span class="k">WITH</span> <span class="p">(</span>
+    <span class="n">CLUSTER_TYPE</span> <span class="o">=</span> <span class="n">WSFC</span><span class="p">,</span>
+    <span class="n">CONTAINED</span>
+<span class="p">)</span>
+<span class="k">FOR</span> <span class="k">DATABASE</span> <span class="p">[</span><span class="n">YourDatabase</span><span class="p">]</span>
+<span class="n">REPLICA</span> <span class="k">ON</span>
+    <span class="n">N</span><span class="s1">'Node1'</span> <span class="k">WITH</span> <span class="p">(</span>
+        <span class="n">ENDPOINT_URL</span>      <span class="o">=</span> <span class="n">N</span><span class="s1">'TCP://node1.domain.local:5022'</span><span class="p">,</span>
+        <span class="n">AVAILABILITY_MODE</span> <span class="o">=</span> <span class="n">SYNCHRONOUS_COMMIT</span><span class="p">,</span>
+        <span class="n">FAILOVER_MODE</span>     <span class="o">=</span> <span class="n">AUTOMATIC</span><span class="p">,</span>
+        <span class="n">SEEDING_MODE</span>      <span class="o">=</span> <span class="n">AUTOMATIC</span>
+    <span class="p">),</span>
+    <span class="n">N</span><span class="s1">'Node2'</span> <span class="k">WITH</span> <span class="p">(</span>
+        <span class="n">ENDPOINT_URL</span>      <span class="o">=</span> <span class="n">N</span><span class="s1">'TCP://node2.domain.local:5022'</span><span class="p">,</span>
+        <span class="n">AVAILABILITY_MODE</span> <span class="o">=</span> <span class="n">SYNCHRONOUS_COMMIT</span><span class="p">,</span>
+        <span class="n">FAILOVER_MODE</span>     <span class="o">=</span> <span class="n">AUTOMATIC</span><span class="p">,</span>
+        <span class="n">SEEDING_MODE</span>      <span class="o">=</span> <span class="n">AUTOMATIC</span>
+    <span class="p">);</span>
+</code></pre></div></div>
+
+<p>To create objects in the contained context, connect through the AG listener — not directly to the instance. Objects created via the listener land in the AG-local system databases:</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Creates the login in ContainedAG_master, not instance-level master</span>
+<span class="k">CREATE</span> <span class="n">LOGIN</span> <span class="p">[</span><span class="n">app_svc</span><span class="p">]</span>
+    <span class="k">WITH</span> <span class="n">PASSWORD</span>    <span class="o">=</span> <span class="n">N</span><span class="s1">'...'</span><span class="p">,</span>
+    <span class="n">DEFAULT_DATABASE</span> <span class="o">=</span> <span class="p">[</span><span class="n">YourDatabase</span><span class="p">];</span>
+</code></pre></div></div>
+
+<hr />
+
+<h2 id="what-changes-operationally">What Changes Operationally</h2>
+
+<p><strong>Login and job consistency after failover.</strong> This is the core benefit. Logins and Agent jobs created through the listener exist on all replicas from the start. There’s no post-failover sync step. In environments where failovers have historically required follow-up work on instance-level objects, this removes a significant chunk of that manual overhead.</p>
+
+<p><strong>DR site setup is simpler.</strong> When a new replica joins the AG, AG-local objects come along with replication. You don’t need a separate synchronization process for logins and jobs that belong to the AG’s scope.</p>
+
+<p><strong>Cleaner object isolation in multi-AG environments.</strong> On instances running several AGs — common in shared infrastructure or consulting setups — each Contained AG carries its own login and job context. Objects for one AG don’t need to exist at the instance level, which reduces configuration drift across AGs over time.</p>
+
+<hr />
+
+<h2 id="limitations">Limitations</h2>
+
+<p><strong>SQL Agent jobs run on the primary only.</strong> Agent jobs replicate to all replicas in the contained context, but they execute only on the current primary. If your jobs have any node-specific assumptions, review them before migrating.</p>
+
+<p><strong>Contained AGs are not a security boundary.</strong> Microsoft is explicit about this. The AG-local system databases are a configuration consistency mechanism — not an isolation layer. Instance-level sysadmin access still reaches the AG databases. Building a multi-tenant security model around Contained AGs is not supported and not safe.</p>
+
+<p><strong>No in-place conversion from a traditional AG.</strong> There is no <code class="language-plaintext highlighter-rouge">ALTER AVAILABILITY GROUP ... ADD CONTAINED</code>. Converting an existing AG means creating a new Contained AG and migrating databases into it. This is worth planning carefully if you have many databases or complex Agent job configurations.</p>
+
+<p><strong>Instance-level objects remain separate.</strong> The AG-local <code class="language-plaintext highlighter-rouge">[AG_Name]_master</code> and <code class="language-plaintext highlighter-rouge">[AG_Name]_msdb</code> exist alongside the instance-level system databases — they don’t replace them. Startup procedures, server-scoped configuration (<code class="language-plaintext highlighter-rouge">sp_configure</code>), instance-wide linked servers, and certificates not scoped to the AG still need to be managed independently on each replica.</p>
+
+<p><strong>Not all msdb objects are covered.</strong> SSIS packages stored in msdb, certain maintenance plan metadata, and some system-managed jobs do not replicate. Audit your msdb contents before assuming everything will be included.</p>
+
+<hr />
+
+<h2 id="object-replication-whats-covered">Object Replication: What’s Covered</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Object</th>
+      <th>Traditional AG</th>
+      <th>Contained AG</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>User database data</td>
+      <td>Replicated</td>
+      <td>Replicated</td>
+    </tr>
+    <tr>
+      <td>Logins (AG-scoped)</td>
+      <td>Manual sync</td>
+      <td>Replicated via listener</td>
+    </tr>
+    <tr>
+      <td>SQL Agent jobs (AG-scoped)</td>
+      <td>Manual sync</td>
+      <td>Replicated; primary only</td>
+    </tr>
+    <tr>
+      <td>DB Mail profiles</td>
+      <td>Manual sync</td>
+      <td>Replicated via listener</td>
+    </tr>
+    <tr>
+      <td>Linked servers (AG-scoped)</td>
+      <td>Manual sync</td>
+      <td>Replicated via listener</td>
+    </tr>
+    <tr>
+      <td>Instance configuration</td>
+      <td>Manual sync</td>
+      <td>Still manual</td>
+    </tr>
+    <tr>
+      <td>Startup procedures</td>
+      <td>Manual sync</td>
+      <td>Still manual</td>
+    </tr>
+    <tr>
+      <td>SSIS packages in msdb</td>
+      <td>Manual sync</td>
+      <td>Not covered</td>
+    </tr>
+    <tr>
+      <td>Security boundary</td>
+      <td>No</td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td>Minimum version</td>
+      <td>SQL Server 2012</td>
+      <td>SQL Server 2022</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr />
+
+<h2 id="when-to-use-it">When to Use It</h2>
+
+<p>Contained AGs make the most sense for new deployments on SQL Server 2022 where you want login and job consistency handled at the infrastructure level rather than through scripts. The benefit is most visible in environments with frequent failovers, regular DR testing, or teams where multiple people manage the secondary replicas.</p>
+
+<p>For existing environments: if your current sync process is reliable and tested, rebuilding the AG as a contained one carries real disruption. It’s not necessarily worth doing mid-cycle. For greenfield setups, there’s little reason not to use it.</p>
+
+<hr />
+
+<p><em>I work as a database architect and consultant across logistics, banking, and healthcare environments — AlwaysOn clusters are a recurring topic. Feedback or questions: <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="high-availability" /><category term="dba" /><category term="always-on" /><category term="sql-server-2022" /><summary type="html"><![CDATA[In classic Always On Availability Groups, user databases are replicated — but many instance-level objects are not. Logins, SQL Agent jobs, linked servers, Database Mail configuration: all of these live in master or msdb at the instance level, outside the AG’s replication scope. In practice, this gap tends to surface at the worst possible moment — during a failover or a DR test, when the database is online but something that depends on those objects isn’t working.]]></summary></entry><entry><title type="html">NemoClaw: NVIDIA’s Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It</title><link href="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html" rel="alternate" type="text/html" title="NemoClaw: NVIDIA’s Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It" /><published>2026-04-14T00:00:00+02:00</published><updated>2026-04-14T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/14/contributing-to-nemoclaw</id><content type="html" xml:base="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html"><![CDATA[<p>There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called <code class="language-plaintext highlighter-rouge">tool_policy</code> doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.</p>
+
+<p>That’s NemoClaw. And I kind of love it.</p>
+
+<h2 id="what-even-is-nemoclaw">What Even Is NemoClaw?</h2>
+
+<p>Let me back up — and sort out three terms that get conflated a lot.</p>
+
+<p><strong>OpenShell</strong> is NVIDIA’s secure container runtime for AI workloads. It’s the actual sandbox layer: Landlock-based filesystem isolation, network proxy with policy enforcement, process restrictions. The thing that actually makes sure the agent can’t read your SSH keys or phone home to a random server.</p>
+
+<p><strong>OpenClaw</strong> is the agent framework — the layer that connects a language model to tools, memory, and channels like Slack or Discord.</p>
+
+<p><strong>NemoClaw</strong> is the reference stack that ties both together. It’s the CLI, the onboarding flow, the policy presets, the deployment tooling, and all the hardening decisions that turn “here’s a container with an agent” into something you can actually run in production without lying awake at night.</p>
+
+<p>Think of it less as “Docker, but for AI” and more as the opinionated security wrapper that reduces the blast radius when an agent goes off-script — because they will, eventually.</p>
+
+<p>The core insight: when you give an AI agent access to your terminal, your files, and your APIs, you need guardrails. Not because AI is inherently malicious, but because AI is <em>confidently wrong</em> in ways that can be catastrophic. NemoClaw defines exactly what the agent is allowed to touch — and enforces it at the runtime level, not just by convention.</p>
+
+<p><strong>In concrete terms, NemoClaw lets you:</strong></p>
+
+<ul>
+  <li><strong>Run AI coding agents</strong> (Claude, GPT-4, local Ollama/vLLM models) inside an OpenShell sandbox — the agent can write code, run tests, make API calls, and open PRs, but stays within explicitly defined boundaries</li>
+  <li><strong>Define network policies</strong> — exactly which endpoints the agent can reach, with which HTTP methods, on which paths. Want the agent to use Slack but not be able to delete channels? One YAML stanza.</li>
+  <li><strong>Use local or cloud inference</strong> — NVIDIA NIM, vLLM, Ollama on your own hardware, or cloud providers. <code class="language-plaintext highlighter-rouge">nemoclaw onboard</code> walks you through the whole setup in minutes.</li>
+  <li><strong>Isolate filesystem access</strong> — Landlock enforcement means the agent can only read/write what you explicitly allow. Your SSH keys, your production configs, your secrets — not accessible.</li>
+  <li><strong>Integrate with messaging</strong> — Telegram, Slack, Discord. The agent can send updates or accept instructions through these channels, with the same policy enforcement in place.</li>
+  <li><strong>Automate enterprise workflows</strong> — Jira, Outlook, GitHub. You configure the preset, the agent handles the repetitive work, and the policy layer makes sure it stays in its lane.</li>
+</ul>
+
+<p>The CLI is TypeScript, the orchestration is Python, the policy files are YAML, and the hardening is… a lot of bash. A <em>lot</em> of bash.</p>
+
+<h2 id="why-do-i-contribute-in-my-free-time">Why Do I Contribute in My Free Time?</h2>
+
+<p>Honest answer: because the problem is genuinely interesting.</p>
+
+<p>Security for AI agents is not a solved problem. It’s not even a well-framed problem yet. Most people are either in the “just let it rip and hope for the best” camp or the “don’t give it any tools at all” camp. NemoClaw is trying to chart a path down the middle — maximum capability, minimum attack surface. That’s hard engineering.</p>
+
+<p>The second reason is more practical: I use this stuff. I run OpenClaw (the agent framework) on my own infrastructure, and NemoClaw is directly relevant to how those agents operate. When I fix a bug here, I’m also fixing it for myself.</p>
+
+<p>The third reason, and I’ll be honest here, is that contributing to a project with active NVIDIA engineers reviewing your code is a pretty good way to learn. cv (one of the maintainers) writes review comments that are worth more than most blog posts. When he approves something with “Security design is sound — three independent defense layers verified,” that means something.</p>
+
+<h2 id="what-weve-actually-shipped">What We’ve Actually Shipped</h2>
+
+<p>Over the past few weeks, my AI assistant Rainer and I (yes, I use an AI agent to help contribute to an AI agent sandbox project, the irony is not lost on me) have gotten a non-trivial list of PRs merged:</p>
+
+<p><strong>Sandbox hardening:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/830"><strong>#830</strong></a> — Removed <code class="language-plaintext highlighter-rouge">gcc</code>, <code class="language-plaintext highlighter-rouge">g++</code>, <code class="language-plaintext highlighter-rouge">cpp</code>, <code class="language-plaintext highlighter-rouge">make</code>, and <code class="language-plaintext highlighter-rouge">netcat</code> from the sandbox image. These tools have no business being in an agent’s runtime environment. ulimit hard+soft limits added.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/654"><strong>#654</strong></a> — Multi-layer config protection: <code class="language-plaintext highlighter-rouge">openclaw.json</code> moved to <code class="language-plaintext highlighter-rouge">/etc/openclaw/</code> (outside the agent-writable tree), root:root 555 permissions, TOCTOU guard with <code class="language-plaintext highlighter-rouge">rmtree</code> before the runtime copy. Three independent layers. Took several rounds of review to get right — including discovering that <code class="language-plaintext highlighter-rouge">tool_policy</code> is not a valid OpenShell schema field (more on that below).</li>
+</ul>
+
+<p><strong>CLI fixes:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1245"><strong>#1245</strong></a> — <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> was called unconditionally on <code class="language-plaintext highlighter-rouge">gateway destroy</code>, which wiped your sandbox list even if the destroy failed. Now it only runs on success.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1246"><strong>#1246</strong></a> — Secret patterns (API keys, tokens) are now redacted from CLI log output and error messages before they hit disk or stdout. Simple but important.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1526"><strong>#1526</strong></a> — The <code class="language-plaintext highlighter-rouge">nemoclaw destroy</code> confirmation prompt now explicitly tells you that <em>workspace files will be permanently deleted</em>. Previously it just said “This cannot be undone.” Technically true, but not helpful.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1884"><strong>#1884</strong></a> — Model and provider were never persisted to the sandbox registry after onboarding. <code class="language-plaintext highlighter-rouge">registry.updateSandbox()</code> was called before <code class="language-plaintext highlighter-rouge">registerSandbox()</code>, so it silently no-oped. One line fix, annoying to track down.</li>
+</ul>
+
+<p><strong>Policy and network:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1540"><strong>#1540</strong></a> — Two policy preset fixes: the HuggingFace inference endpoint had migrated from <code class="language-plaintext highlighter-rouge">api-inference.huggingface.co</code> to <code class="language-plaintext highlighter-rouge">router.huggingface.co</code> (the old one returns HTTP 410), and the Discord preset allowed <code class="language-plaintext highlighter-rouge">DELETE</code> on all paths including channels and roles. Scoped it down to message/reaction paths only.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1700"><strong>#1700</strong></a> — The baseline sandbox policy included <code class="language-plaintext highlighter-rouge">/usr/local/bin/npm</code> and <code class="language-plaintext highlighter-rouge">/usr/local/bin/node</code> in the <code class="language-plaintext highlighter-rouge">npm_registry</code> binaries list, which meant <code class="language-plaintext highlighter-rouge">npm install</code> worked even with the “none” policy preset selected. The entry exists for <code class="language-plaintext highlighter-rouge">openclaw plugins install</code> only. Fixed.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1885"><strong>#1885</strong></a> — Removed the deprecated <code class="language-plaintext highlighter-rouge">tls: terminate</code> field from every policy YAML in the repo — 40 lines gone across presets, the baseline policy, and the Hermes agent additions. Was generating WARN logs on every sandbox start.</li>
+</ul>
+
+<p><strong>Runtime improvements:</strong></p>
+<ul>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/980"><strong>#980</strong></a> — vLLM and NVIDIA NIM backends were broken with the standard chat completions API. Added forced routing to the right API type during onboard.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/1359"><strong>#1359</strong></a> — Podman support alongside Docker. Socket detection, CoreDNS patching, the works.</li>
+  <li><a href="https://github.com/NVIDIA/NemoClaw/pull/433"><strong>#433</strong></a> — Kubelet conflict detection before gateway start. If you’re running k3s, MicroK8s, or kubeadm on the same host, the cgroup namespace clash will silently break things. Now you get a warning.</li>
+</ul>
+
+<h2 id="the-tool_policy-lesson">The <code class="language-plaintext highlighter-rouge">tool_policy</code> Lesson</h2>
+
+<p>I want to tell this story because it’s a good one.</p>
+
+<p><a href="https://github.com/NVIDIA/NemoClaw/pull/654">PR #654</a> — the config hardening one — looked clean. cv approved it. The security design was solid. And then ericksoa dug into the OpenShell Rust source code and found that <code class="language-plaintext highlighter-rouge">PolicyFile</code> uses <code class="language-plaintext highlighter-rouge">#[serde(deny_unknown_fields)]</code>. Which means if you add a field OpenShell doesn’t know about — like, say, a <code class="language-plaintext highlighter-rouge">tool_policy</code> block — it doesn’t ignore it. It <strong>rejects the entire policy file at deserialization time</strong>. Sandboxes fail to start.</p>
+
+<p>We had been so focused on the security logic that nobody had checked the schema constraints. The fix was straightforward (remove the block, add a comment explaining why it’s absent and what the actual enforcement is), but it was a good reminder that “looks good in YAML” and “parses correctly at runtime” are two different things.</p>
+
+<p>This is the kind of thing you only learn by actually submitting code to a project with people who read the source.</p>
+
+<h2 id="the-rebase-loop">The Rebase Loop</h2>
+
+<p>One thing nobody tells you about open-source contribution is the rebasing. You open a PR, it looks good, someone reviews it, you address the feedback, you push — and then three days later there’s a merge conflict because 40 other commits landed on main.</p>
+
+<p>I have a small script at this point that fetches upstream, rebases, force-pushes, and leaves a comment so the maintainer knows it’s been updated. I’ve used it approximately forty-seven times across these PRs. The <code class="language-plaintext highlighter-rouge">fix/kubelet-cgroup-conflict</code> branch has been rebased so many times it knows the codebase better than I do.</p>
+
+<h2 id="whats-next">What’s Next</h2>
+
+<p>A few PRs are still in review — the tamper-evident audit logging (<a href="https://github.com/NVIDIA/NemoClaw/pull/916">#916</a>), the kubelet detection (<a href="https://github.com/NVIDIA/NemoClaw/pull/433">#433</a>), the K8s resource limits (<a href="https://github.com/NVIDIA/NemoClaw/pull/1448">#1448</a>). There are also some newer issues I’m tracking: sandbox image missing <code class="language-plaintext highlighter-rouge">gnupg</code>, the Slack <code class="language-plaintext highlighter-rouge">SLACK_APP_TOKEN</code> not being forwarded, the <code class="language-plaintext highlighter-rouge">nemoclaw list</code> resurrection bug.</p>
+
+<p>The project is moving fast. Between PRs, there was a full TypeScript migration of the CLI (which required rebasing everything again, obviously), new preset infrastructure, and a handful of security audit issues opened in bulk. It’s an active codebase.</p>
+
+<p>If you’re interested in AI agent security, sandboxing, or just want to contribute to something that actually runs NVIDIA inference workloads in production — take a look at <a href="https://github.com/NVIDIA/NemoClaw">github.com/NVIDIA/NemoClaw</a>. The maintainers are responsive, the reviews are thorough, and there are always open issues that need someone to pick them up.</p>
+
+<p>Just don’t put <code class="language-plaintext highlighter-rouge">tool_policy</code> in your YAML.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="nemoclaw" /><category term="nvidia" /><category term="open-source" /><category term="ai-safety" /><category term="sandbox" /><category term="contributing" /><category term="security" /><summary type="html"><![CDATA[There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called tool_policy doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.]]></summary></entry><entry><title type="html">Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices</title><link href="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html" rel="alternate" type="text/html" title="Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices" /><published>2026-04-05T00:00:00+02:00</published><updated>2026-04-05T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide</id><content type="html" xml:base="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html"><![CDATA[<p>SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.</p>
+
+<p>This post covers what you need to know: supported upgrade paths, the three main methods, Always On rolling upgrades, and what to check before you touch anything in production.</p>
+
+<h2 id="supported-source-versions">Supported Source Versions</h2>
+
+<p>Not every version can upgrade directly to SQL Server 2022. According to Microsoft’s official documentation, in-place upgrades are supported from:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Source Version</th>
+      <th>Minimum Build Required</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>SQL Server 2012</td>
+      <td>SP4 or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2014</td>
+      <td>SP3 or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2016</td>
+      <td>SP3 or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2017</td>
+      <td>Any RTM or later</td>
+    </tr>
+    <tr>
+      <td>SQL Server 2019</td>
+      <td>Any RTM or later</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>If you’re on SQL Server 2008 or 2008 R2, you <strong>cannot</strong> upgrade directly — you’ll need to go via an intermediate version (e.g., 2014 or 2016) first. Same if you’re on SQL Server 2012 SP3 or lower: get to SP4 before you attempt anything.</p>
+
+<p>Also worth noting: SQL Server 2022 is <strong>64-bit only</strong>. If you’re still running a 32-bit SQL Server instance (unlikely in 2026, but it happens in legacy environments), you can’t do an in-place upgrade. You’ll need to restore databases to a fresh 64-bit installation and recreate all logins manually.</p>
+
+<h2 id="before-you-touch-anything-the-checklist">Before You Touch Anything: The Checklist</h2>
+
+<p>Every DBA has a story about an upgrade that went sideways because someone skipped the prep work. Here’s what actually matters:</p>
+
+<p><strong>1. Get sign-off from the application vendor.</strong>
+This is the step most people skip and then regret. Before you upgrade the SQL Server, confirm that your application supports SQL Server 2022. Some ISVs are slow to certify new versions, and you don’t want to find out post-upgrade that your ERP system throws errors.</p>
+
+<p><strong>2. Check OS compatibility.</strong>
+SQL Server 2022 requires Windows Server 2019 or later. If you’re running Windows Server 2016, you’re still fine. Windows Server 2012 R2? You’ll need to upgrade the OS first — or migrate to new hardware.</p>
+
+<p><strong>3. No pending restarts.</strong>
+SQL Server Setup will block the upgrade if Windows has a pending restart. Check with <code class="language-plaintext highlighter-rouge">Get-PendingReboot</code> (from the <code class="language-plaintext highlighter-rouge">PendingReboot</code> module) or just reboot before you start.</p>
+
+<p><strong>4. Full backups — and verify them.</strong>
+This sounds obvious, but verify that your backups actually restore. A backup you haven’t tested is not a backup.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Check last backup dates for all user databases</span>
+<span class="k">SELECT</span> 
+    <span class="n">d</span><span class="p">.</span><span class="n">name</span><span class="p">,</span>
+    <span class="k">MAX</span><span class="p">(</span><span class="n">b</span><span class="p">.</span><span class="n">backup_finish_date</span><span class="p">)</span> <span class="k">AS</span> <span class="n">last_full_backup</span><span class="p">,</span>
+    <span class="n">DATEDIFF</span><span class="p">(</span><span class="n">HOUR</span><span class="p">,</span> <span class="k">MAX</span><span class="p">(</span><span class="n">b</span><span class="p">.</span><span class="n">backup_finish_date</span><span class="p">),</span> <span class="n">GETDATE</span><span class="p">())</span> <span class="k">AS</span> <span class="n">hours_since_backup</span>
+<span class="k">FROM</span> <span class="n">sys</span><span class="p">.</span><span class="n">databases</span> <span class="n">d</span>
+<span class="k">LEFT</span> <span class="k">JOIN</span> <span class="n">msdb</span><span class="p">.</span><span class="n">dbo</span><span class="p">.</span><span class="n">backupset</span> <span class="n">b</span> 
+    <span class="k">ON</span> <span class="n">d</span><span class="p">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">b</span><span class="p">.</span><span class="n">database_name</span> <span class="k">AND</span> <span class="n">b</span><span class="p">.</span><span class="k">type</span> <span class="o">=</span> <span class="s1">'D'</span>
+<span class="k">WHERE</span> <span class="n">d</span><span class="p">.</span><span class="n">database_id</span> <span class="o">&gt;</span> <span class="mi">4</span>
+<span class="k">GROUP</span> <span class="k">BY</span> <span class="n">d</span><span class="p">.</span><span class="n">name</span>
+<span class="k">ORDER</span> <span class="k">BY</span> <span class="n">last_full_backup</span> <span class="k">ASC</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p><strong>5. Check database compatibility levels.</strong>
+Post-upgrade, your databases will keep their existing compatibility level. You should plan to raise them — but not on upgrade day. Raise them in a maintenance window after you’ve confirmed everything works.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Current compatibility levels</span>
+<span class="k">SELECT</span> <span class="n">name</span><span class="p">,</span> <span class="n">compatibility_level</span> <span class="k">FROM</span> <span class="n">sys</span><span class="p">.</span><span class="n">databases</span> <span class="k">ORDER</span> <span class="k">BY</span> <span class="n">name</span><span class="p">;</span>
+
+<span class="c1">-- SQL Server 2022 native level is 160</span>
+<span class="c1">-- SQL Server 2019 = 150, 2017 = 140, 2016 = 130</span>
+</code></pre></div></div>
+
+<p><strong>6. Run the Database Experimentation Assistant (DEA) or Query Store.</strong>
+If you’re going from 2016 or later, enable Query Store before the upgrade, let it collect a workload baseline, then compare after the compatibility level change. DEA does this comparison automatically and flags query regressions.</p>
+
+<p><strong>7. Disable Auto-Failover (if Always On).</strong>
+More on this below.</p>
+
+<hr />
+
+<h2 id="the-three-upgrade-methods">The Three Upgrade Methods</h2>
+
+<h3 id="method-1-in-place-upgrade">Method 1: In-Place Upgrade</h3>
+
+<p>The simplest path. You run SQL Server 2022 Setup on the existing server, it replaces the binaries, upgrades the system databases, and you’re done. IP address, instance name, and port don’t change — applications don’t need to be reconfigured.</p>
+
+<p><strong>Pros:</strong></p>
+<ul>
+  <li>Fast (downtime is typically 15–45 minutes, independent of database size)</li>
+  <li>No application reconfiguration</li>
+  <li>Logins, jobs, and linked servers are preserved automatically</li>
+</ul>
+
+<p><strong>Cons:</strong></p>
+<ul>
+  <li>If something goes wrong, rollback means restoring from backup (time-consuming)</li>
+  <li>You can’t add new features during the upgrade; you have to run Setup again afterward</li>
+  <li>Not supported for 32-bit instances or cross-platform upgrades</li>
+</ul>
+
+<p><strong>When to use it:</strong> When you have a maintenance window, a solid backup, and a relatively straightforward environment without custom components that might conflict.</p>
+
+<h3 id="method-2-side-by-side-migration-new-server">Method 2: Side-by-Side Migration (New Server)</h3>
+
+<p>You set up a fresh SQL Server 2022 instance on new hardware (or a new VM), then migrate databases using backup/restore or detach/attach, recreate logins, and reconfigure your application to point at the new server.</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># dbatools makes this significantly easier</span><span class="w">
+</span><span class="c"># Copy all user databases from old to new server</span><span class="w">
+</span><span class="n">Copy-DbaDatabase</span><span class="w"> </span><span class="nt">-Source</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-Destination</span><span class="w"> </span><span class="nx">NEWSQLSERVER2022</span><span class="w"> </span><span class="se">`
+</span><span class="w">    </span><span class="nt">-Database</span><span class="w"> </span><span class="p">(</span><span class="n">Get-DbaDatabase</span><span class="w"> </span><span class="nt">-SqlInstance</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-ExcludeSystem</span><span class="p">)</span><span class="o">.</span><span class="nf">Name</span><span class="w"> </span><span class="err">`</span><span class="w">
+    </span><span class="nt">-BackupRestore</span><span class="w"> </span><span class="nt">-SharedPath</span><span class="w"> </span><span class="n">\\fileserver\backup</span><span class="w"> </span><span class="nt">-WithReplace</span><span class="w">
+
+</span><span class="c"># Sync logins (including passwords and SIDs)</span><span class="w">
+</span><span class="n">Copy-DbaLogin</span><span class="w"> </span><span class="nt">-Source</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-Destination</span><span class="w"> </span><span class="nx">NEWSQLSERVER2022</span><span class="w">
+
+</span><span class="c"># Copy SQL Agent jobs</span><span class="w">
+</span><span class="n">Copy-DbaAgentJob</span><span class="w"> </span><span class="nt">-Source</span><span class="w"> </span><span class="nx">OLDSQLSERVER</span><span class="w"> </span><span class="nt">-Destination</span><span class="w"> </span><span class="nx">NEWSQLSERVER2022</span><span class="w">
+</span></code></pre></div></div>
+
+<p><strong>Pros:</strong></p>
+<ul>
+  <li>Clean installation on new hardware</li>
+  <li>Easy rollback (old server still exists)</li>
+  <li>Opportunity to consolidate or change hardware specs</li>
+</ul>
+
+<p><strong>Cons:</strong></p>
+<ul>
+  <li>Application connection strings must be updated (or DNS aliasing used)</li>
+  <li>Takes longer, especially for large databases</li>
+  <li>More operational complexity</li>
+</ul>
+
+<p><strong>When to use it:</strong> When you’re also replacing hardware, when rollback safety is paramount, or when your environment has grown significantly since the last SQL Server install.</p>
+
+<h3 id="method-3-rolling-upgrade-with-always-on-availability-groups">Method 3: Rolling Upgrade with Always On Availability Groups</h3>
+
+<p>If you’re running Always On AGs, you can upgrade with near-zero downtime. The approach works because SQL Server supports mixed-version AGs during the upgrade window.</p>
+
+<p><strong>The sequence:</strong></p>
+
+<ol>
+  <li>
+    <p><strong>Disable automatic failover</strong> on all AG groups before you start.</p>
+  </li>
+  <li>
+    <p><strong>Upgrade secondary replicas first</strong> — start with async secondaries, then sync secondaries. During this period, replication from primary to upgraded secondary still works (newer versions can receive from older primaries).</p>
+  </li>
+  <li>
+    <p><strong>Failover to an upgraded secondary.</strong> Your primary is now on SQL Server 2022. The old primary becomes a secondary.</p>
+  </li>
+  <li>
+    <p><strong>Upgrade the remaining replicas</strong> (including what was the original primary).</p>
+  </li>
+  <li>
+    <p><strong>Re-enable automatic failover.</strong></p>
+  </li>
+</ol>
+
+<p>Important caveat: while the primary is still on the old version and a secondary has been upgraded to 2022, you temporarily lose the ability to failover back to the old-version secondary. Plan your maintenance window accordingly.</p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Check AG synchronization state before and during upgrade</span>
+<span class="k">SELECT</span> 
+    <span class="n">ag</span><span class="p">.</span><span class="n">name</span> <span class="k">AS</span> <span class="n">ag_name</span><span class="p">,</span>
+    <span class="n">ar</span><span class="p">.</span><span class="n">replica_server_name</span><span class="p">,</span>
+    <span class="n">ars</span><span class="p">.</span><span class="n">role_desc</span><span class="p">,</span>
+    <span class="n">ars</span><span class="p">.</span><span class="n">synchronization_health_desc</span><span class="p">,</span>
+    <span class="n">ars</span><span class="p">.</span><span class="n">last_redone_time</span>
+<span class="k">FROM</span> <span class="n">sys</span><span class="p">.</span><span class="n">availability_groups</span> <span class="n">ag</span>
+<span class="k">JOIN</span> <span class="n">sys</span><span class="p">.</span><span class="n">availability_replicas</span> <span class="n">ar</span> <span class="k">ON</span> <span class="n">ag</span><span class="p">.</span><span class="n">group_id</span> <span class="o">=</span> <span class="n">ar</span><span class="p">.</span><span class="n">group_id</span>
+<span class="k">JOIN</span> <span class="n">sys</span><span class="p">.</span><span class="n">dm_hadr_availability_replica_states</span> <span class="n">ars</span> <span class="k">ON</span> <span class="n">ar</span><span class="p">.</span><span class="n">replica_id</span> <span class="o">=</span> <span class="n">ars</span><span class="p">.</span><span class="n">replica_id</span><span class="p">;</span>
+</code></pre></div></div>
+
+<hr />
+
+<h2 id="after-the-upgrade-dont-forget-the-compatibility-level">After the Upgrade: Don’t Forget the Compatibility Level</h2>
+
+<p>This is the most commonly skipped step post-upgrade. Your databases are now running on SQL Server 2022 but still operating at their old compatibility level — which means they don’t benefit from new query optimizer improvements, better cardinality estimator behavior, or features like Parameter Sensitive Plan optimization (new in 2022).</p>
+
+<p><strong>Do this in a separate maintenance window, after you’ve confirmed stability:</strong></p>
+
+<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">-- Step 1: Enable Query Store to capture baseline before changing compat level</span>
+<span class="k">ALTER</span> <span class="k">DATABASE</span> <span class="n">YourDatabase</span> <span class="k">SET</span> <span class="n">QUERY_STORE</span> <span class="o">=</span> <span class="k">ON</span><span class="p">;</span>
+<span class="k">ALTER</span> <span class="k">DATABASE</span> <span class="n">YourDatabase</span> <span class="k">SET</span> <span class="n">QUERY_STORE</span> <span class="p">(</span><span class="n">OPERATION_MODE</span> <span class="o">=</span> <span class="n">READ_WRITE</span><span class="p">);</span>
+
+<span class="c1">-- Step 2: Change compatibility level</span>
+<span class="k">ALTER</span> <span class="k">DATABASE</span> <span class="n">YourDatabase</span> <span class="k">SET</span> <span class="n">COMPATIBILITY_LEVEL</span> <span class="o">=</span> <span class="mi">160</span><span class="p">;</span>
+
+<span class="c1">-- Step 3: Monitor for regressions</span>
+<span class="c1">-- If a query regresses, you can force the old plan via Query Store</span>
+<span class="c1">-- or temporarily revert compat level while you investigate</span>
+</code></pre></div></div>
+
+<p>Wait at least a week of production load at the new compatibility level before declaring the upgrade complete. Query Store will show you if any plan regressions happened.</p>
+
+<hr />
+
+<h2 id="a-note-on-sql-server-2022-features-worth-using-after-upgrade">A Note on SQL Server 2022 Features Worth Using After Upgrade</h2>
+
+<p>Once you’re fully on 2022 with compatibility level 160:</p>
+
+<ul>
+  <li><strong>Parameter Sensitive Plan (PSP) optimization</strong> — automatically creates multiple query plans for parameterized queries where a single plan performed poorly. This is a significant improvement for workloads with data skew.</li>
+  <li><strong>Improved Query Store defaults</strong> — enabled by default in new databases; includes read replica support.</li>
+  <li><strong>Ledger tables</strong> — tamper-evident tables backed by cryptographic hashes. Useful for compliance scenarios.</li>
+  <li><strong>Azure Synapse Link</strong> — if you have hybrid or Azure-connected scenarios.</li>
+  <li><strong>S3-compatible object storage</strong> for backup** — backup directly to any S3-compatible endpoint (MinIO, Cloudflare R2, etc.), not just Azure Blob.</li>
+</ul>
+
+<hr />
+
+<h2 id="why-sql-server-upgrades-really-fail-its-not-the-technology">Why SQL Server Upgrades Really Fail (It’s Not the Technology)</h2>
+
+<p>Here’s something most upgrade guides won’t tell you: the technical part is rarely where upgrades fall apart. The blockers are almost always organizational.</p>
+
+<p><strong>Third-party software is the #1 real-world killer.</strong> You’ve done everything right — backups, testing, maintenance window booked — and then you discover your ERP vendor hasn’t certified SQL Server 2022 yet. Or your hospital information system (HIS) has a hardcoded SQL Server version check that throws an error on anything newer than 2016. These things exist in production, and they will surprise you if you don’t check upfront.</p>
+
+<p>Microsoft explicitly calls this out in their upgrade guidance: verify third-party compatibility <em>before</em> you start. This means contacting vendors, checking their compatibility matrices, and getting written confirmation. Don’t rely on “it should work.”</p>
+
+<p><strong>Other common reasons upgrades fail in practice:</strong></p>
+<ul>
+  <li><strong>Missing vendor sign-off</strong> — upgrade happens, application breaks, vendor says “unsupported configuration, fix it yourself”</li>
+  <li><strong>No staging environment</strong> — first test of the upgraded stack is production</li>
+  <li><strong>Incorrect expectations about downtime</strong> — stakeholders weren’t told there would be a maintenance window, causing last-minute cancellations</li>
+  <li><strong>Forgotten dependencies</strong> — linked servers, SSIS packages, Reporting Services, custom CLR assemblies that need recompilation</li>
+  <li><strong>Skipped compatibility level raise</strong> — databases upgraded but running with “handbrake on” at old compat level for months</li>
+</ul>
+
+<p>The pattern is always the same: the SQL Server upgrade itself takes 20 minutes. The surrounding project work takes weeks.</p>
+
+<hr />
+
+<h2 id="my-recommendation-from-the-field">My Recommendation from the Field</h2>
+
+<p>If you ask me directly: <strong>default to Side-by-Side migration over In-Place Upgrade</strong>, especially in production environments.</p>
+
+<p>Yes, in-place is faster and simpler on paper. But side-by-side gives you something that in-place doesn’t: your old server still exists and still works. If something goes wrong post-migration — an application compatibility issue surfaces 48 hours later, a stored procedure behaves differently at the new compatibility level — you can fail back immediately without a restore.</p>
+
+<p>The extra effort of a side-by-side migration (DNS alias switchover, migrating logins with dbatools) pays off the first time something unexpected happens. And in my experience, something unexpected happens on roughly one in three upgrades.</p>
+
+<p>The one exception: if you’re running Always On AGs, use the rolling upgrade method. It’s the only approach that lets you maintain HA throughout the process.</p>
+
+<hr />
+
+<h2 id="quick-reference-checklist">Quick-Reference Checklist</h2>
+
+<p>Print this out or put it in your runbook:</p>
+
+<p><strong>Pre-Upgrade</strong></p>
+<ul class="task-list">
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Vendor compatibility confirmed (written, not verbal)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />OS version supported (Windows Server 2019+ for SQL 2022)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />No pending Windows restarts</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />All databases in FULL recovery model</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Full backup taken and restore-tested</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Query Store enabled for baseline collection</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Maintenance window scheduled and communicated</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Rollback plan documented</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Auto-failover disabled (if Always On)</li>
+</ul>
+
+<p><strong>During Upgrade</strong></p>
+<ul class="task-list">
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />AG sync state verified before each replica upgrade (if rolling)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />System databases checked post-upgrade</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />SQL Agent running</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Application smoke test completed</li>
+</ul>
+
+<p><strong>Post-Upgrade</strong></p>
+<ul class="task-list">
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Compatibility level raised (in separate maintenance window)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Query Store monitored for plan regressions (min. 1 week)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Auto-failover re-enabled (if Always On)</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Documentation updated</li>
+  <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="disabled" />Old server decommissioned (not immediately — keep it for 2–4 weeks)</li>
+</ul>
+
+<hr />
+
+<h2 id="summary">Summary</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Method</th>
+      <th>Downtime</th>
+      <th>Rollback Complexity</th>
+      <th>Best For</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>In-Place Upgrade</td>
+      <td>15–45 min</td>
+      <td>High (restore from backup)</td>
+      <td>Simple environments, maintenance windows</td>
+    </tr>
+    <tr>
+      <td>Side-by-Side</td>
+      <td>Hours (migration-dependent)</td>
+      <td>Low (old server intact)</td>
+      <td>Hardware refresh, maximum safety</td>
+    </tr>
+    <tr>
+      <td>Always On Rolling</td>
+      <td>Near-zero</td>
+      <td>Medium</td>
+      <td>HA environments, production-critical systems</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The upgrade itself is usually not the hard part. The preparation — vendor sign-off, OS compatibility, backup verification, baseline collection — is what determines whether the upgrade is a non-event or a weekend of fire-fighting.</p>
+
+<p>If you’re running SQL Server 2014 or older, the support lifecycle argument alone makes the upgrade mandatory: SQL Server 2014 exited Extended Support in July 2024. At this point you’re running unsupported software in production.</p>
+
+<p>Do the upgrade. Do it properly. And raise the compatibility level afterward.</p>
+
+<hr />
+
+<p><em>Questions or something to add? Open an issue or drop a comment below.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="sql-server-2022" /><category term="upgrade" /><category term="migration" /><category term="dba" /><category term="mssql" /><category term="always-on" /><category term="on-premises" /><summary type="html"><![CDATA[SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.]]></summary></entry><entry><title type="html">When Your AI Assistant Can’t Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change</title><link href="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html" rel="alternate" type="text/html" title="When Your AI Assistant Can’t Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change" /><published>2026-04-01T00:00:00+02:00</published><updated>2026-04-01T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix</id><content type="html" xml:base="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html"><![CDATA[<p>Today was one of those mornings where everything looks fine until nothing works.</p>
+
+<p>I was knee-deep in NemoClaw pull request reviews — fixing CodeRabbit feedback, guarding <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> on successful gateway destroys, adding JSDoc coverage — when my AI assistant (Rainer, running on OpenClaw) suddenly stopped being able to run any shell commands.</p>
+
+<p>Not some commands. <em>All</em> commands.</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>exec denied: allowlist miss
+</code></pre></div></div>
+
+<p>Every. Single. Time.</p>
+
+<h2 id="what-openclaw-is">What OpenClaw Is</h2>
+
+<p><a href="https://openclaw.ai">OpenClaw</a> is a self-hosted AI assistant runtime. You run it on your own server, connect it to Discord (or Signal, Telegram, etc.), and your AI assistant lives there — with access to your workspace, your repos, your tools. It’s powerful precisely because it can actually <em>do things</em>, not just talk about doing things.</p>
+
+<p>Which makes it particularly frustrating when it can’t do things.</p>
+
+<h2 id="the-symptom">The Symptom</h2>
+
+<p>Rainer (my OpenClaw assistant) was responding to messages just fine. Memory, reasoning, GitHub API calls via <code class="language-plaintext highlighter-rouge">web_fetch</code> — all working. But anything requiring <code class="language-plaintext highlighter-rouge">exec</code> — git commands, prettier, gh CLI, grep — was blocked:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>exec denied: allowlist miss
+</code></pre></div></div>
+
+<p>I tried restarting the gateway. I tried <code class="language-plaintext highlighter-rouge">openclaw gateway restart</code>. I tried stop + start. Nothing helped. The error persisted across session restarts, across new sub-agents, across everything.</p>
+
+<h2 id="the-hunt">The Hunt</h2>
+
+<p>After about two hours of back-and-forth (yes, two hours — the irony of an AI assistant that can’t help you fix its own broken shell access is not lost on me), we found it.</p>
+
+<p>OpenClaw v2026.3.31 introduced a breaking change:</p>
+
+<blockquote>
+  <p><strong>“honor per-agent tools.exec defaults when no inline directive or session override is present”</strong></p>
+</blockquote>
+
+<p>Before this update, the <code class="language-plaintext highlighter-rouge">tools.exec.security</code> config key was silently ignored if missing. After the update, it’s actually enforced. And since it was never explicitly set in my config, it fell back to the built-in default: <code class="language-plaintext highlighter-rouge">allowlist</code> — a restrictive mode that blocks most exec calls.</p>
+
+<p>The problem is documented in the <a href="https://github.com/openclaw/openclaw/releases/tag/v2026.3.31">v2026.3.31 release notes</a>, but it’s easy to miss if you’re not actively reading changelogs on every update.</p>
+
+<h2 id="the-fix">The Fix</h2>
+
+<p>One line in <code class="language-plaintext highlighter-rouge">~/.openclaw/openclaw.json</code>:</p>
+
+<div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nl">"tools"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="nl">"exec"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="nl">"security"</span><span class="p">:</span><span class="w"> </span><span class="s2">"full"</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+</span><span class="p">}</span><span class="w">
+</span></code></pre></div></div>
+
+<p>That’s it. Add that block, do a full gateway stop + start (not just restart — <code class="language-plaintext highlighter-rouge">restart</code> wasn’t enough to pick up the change), and exec works again.</p>
+
+<p>The full sequence that fixed it:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>openclaw gateway stop
+<span class="nb">sleep </span>2
+openclaw gateway start
+</code></pre></div></div>
+
+<h2 id="why-it-took-so-long">Why It Took So Long</h2>
+
+<p>A few things made this harder to debug than it should have been:</p>
+
+<p><strong>1. The error message doesn’t tell you what to do.</strong><br />
+<code class="language-plaintext highlighter-rouge">exec denied: allowlist miss</code> accurately describes what happened, but gives you no hint about <em>why</em> the allowlist is in effect or how to change it. A message like “exec blocked by tools.exec.security=allowlist — set to ‘full’ to allow” would have cut debug time by 90%.</p>
+
+<p><strong>2. The breaking change was behavioral, not syntactic.</strong><br />
+The config file didn’t break. OpenClaw still started fine. Everything looked normal. The change was that a previously-ignored config key now had real consequences — which is the hardest class of breaking change to notice.</p>
+
+<p><strong>3. Sub-agents couldn’t help.</strong><br />
+When the main session can’t exec, spawning sub-agents doesn’t help — they inherit the same restriction. So you can’t use your AI to debug the problem that’s preventing your AI from working. Classic.</p>
+
+<h2 id="what-i-learned">What I Learned</h2>
+
+<p>If you’re running OpenClaw and update to v2026.3.31 or later, <strong>explicitly set <code class="language-plaintext highlighter-rouge">tools.exec.security</code></strong> in your config. Don’t rely on the default. The recommended setting depends on your threat model:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">"full"</code> — No restrictions. The assistant can run any shell command. Fine if you trust your setup and channel security.</li>
+  <li><code class="language-plaintext highlighter-rouge">"allowlist"</code> — Restricts to a pre-approved command list. More secure, but requires maintaining the list.</li>
+  <li><code class="language-plaintext highlighter-rouge">"deny"</code> — Blocks all exec. Useful for read-only or untrusted environments.</li>
+</ul>
+
+<p>The relevant docs are at <a href="https://docs.openclaw.ai">docs.openclaw.ai</a>.</p>
+
+<h2 id="the-silver-lining">The Silver Lining</h2>
+
+<p>Once exec was restored, we knocked out three NemoClaw PR reviews in about 20 minutes:</p>
+
+<ul>
+  <li><strong><a href="https://github.com/NVIDIA/NemoClaw/pull/1245">#1245</a></strong> — guarded <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> on successful gateway destroy (CodeRabbit: Major)</li>
+  <li><strong><a href="https://github.com/NVIDIA/NemoClaw/pull/1246">#1246</a></strong> — added JSDoc coverage to all <code class="language-plaintext highlighter-rouge">runner.js</code> functions, pushing docstring coverage from 22% to 100%</li>
+  <li><strong><a href="https://github.com/NVIDIA/NemoClaw/pull/1247">#1247</a></strong> — fixed a sneaky <code class="language-plaintext highlighter-rouge">"x" * 5000</code> → <code class="language-plaintext highlighter-rouge">NaN</code> bug in a regression test (JS string multiplication returns NaN, not a long string)</li>
+</ul>
+
+<p>Not a bad morning’s work — once the tools actually worked.</p>
+
+<hr />
+
+<p><em>Running OpenClaw on a local server and contributing to open source through Discord. If you hit similar issues, check the <a href="https://github.com/openclaw/openclaw/releases">release notes</a> before assuming it’s a config problem on your end.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="openclaw" /><category term="debugging" /><category term="devops" /><category term="ai-assistant" /><category term="configuration" /><category term="open-source" /><summary type="html"><![CDATA[Today was one of those mornings where everything looks fine until nothing works.]]></summary></entry><entry><title type="html">PAMlab: The Day I Fixed Everything That Wasn’t Actually Broken (Until You Tested It)</title><link href="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html" rel="alternate" type="text/html" title="PAMlab: The Day I Fixed Everything That Wasn’t Actually Broken (Until You Tested It)" /><published>2026-03-31T00:00:00+02:00</published><updated>2026-03-31T00:00:00+02:00</updated><id>https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality</id><content type="html" xml:base="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html"><![CDATA[<p>You know that moment when your test suite is green, your README looks great, and then someone actually <em>uses</em> your project and finds that the login endpoint accepts literally any password?</p>
+
+<p>Yeah. That was my Monday morning.</p>
+
+<h2 id="the-problem-nobody-noticed">The Problem Nobody Noticed</h2>
+
+<p>PAMlab has been running for a while now — six mock APIs simulating Active Directory, Fudo PAM, Matrix42 ESM, ServiceNow, JSM, and BMC Remedy. The whole point is to build and test access management workflows without touching production. And it worked. Technically.</p>
+
+<p>But there was a catch. When I sat down to do a proper integration test — not just “does the endpoint return 200” but “does the <strong>security behavior</strong> make sense” — things fell apart fast.</p>
+
+<p>The Active Directory mock? You could bind with any password:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># This should fail. It didn't.</span>
+curl <span class="nt">-X</span> POST http://localhost:8445/api/ad/auth/bind <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"dn": "CN=Administrator,OU=Users,DC=corp,DC=local", "password": "totallyWrong"}'</span>
+
+<span class="c"># → 200 OK, here's your token. Come on in.</span>
+</code></pre></div></div>
+
+<p>Same story with the Remedy mock. <code class="language-plaintext highlighter-rouge">POST /api/jwt/login</code> with garbage credentials? Here’s a valid JWT, no questions asked.</p>
+
+<p>For a PAM sandbox — a project specifically about <strong>access management</strong> — that’s embarrassing. If your mock doesn’t reject bad passwords, every downstream integration test that depends on auth behavior is lying to you.</p>
+
+<h2 id="the-auth-fix">The Auth Fix</h2>
+
+<p>The fix itself was straightforward. AD bind now validates against a credential allowlist:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Wrong password → 401</span>
+curl <span class="nt">-s</span> <span class="nt">-w</span> <span class="s2">" [HTTP %{http_code}]"</span> <span class="nt">-X</span> POST http://localhost:8445/api/ad/auth/bind <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"dn": "CN=Administrator,OU=Users,DC=corp,DC=local", "password": "totallyWrong"}'</span>
+<span class="c"># → {"error":"Invalid credentials","message":"LDAP bind failed: wrong password"} [HTTP 401]</span>
+
+<span class="c"># Correct password → 200</span>
+curl <span class="nt">-s</span> <span class="nt">-w</span> <span class="s2">" [HTTP %{http_code}]"</span> <span class="nt">-X</span> POST http://localhost:8445/api/ad/auth/bind <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"dn": "CN=Administrator,OU=Users,DC=corp,DC=local", "password": "admin"}'</span>
+<span class="c"># → {"token":"...","bind_dn":"CN=Administrator,...","message":"Bind successful"} [HTTP 200]</span>
+</code></pre></div></div>
+
+<p>Basic Auth got the same treatment — both on the AD mock and the Remedy mock. The Remedy JWT endpoint now returns a proper <code class="language-plaintext highlighter-rouge">401 "Authentication failed: invalid password"</code> instead of handing out tokens like candy.</p>
+
+<p>It’s a mock, sure. But mocks that don’t enforce auth boundaries train you to write integrations that don’t handle auth failures. And that’s exactly the kind of bug that shows up at 3 AM in production.</p>
+
+<h2 id="the-missing-webhooks">The Missing Webhooks</h2>
+
+<p>While I was at it, I noticed two more gaps. Matrix42 and JSM both claim to support event-driven workflows in the README — but neither had webhook endpoints.</p>
+
+<p>Matrix42 webhook registration:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>curl <span class="nt">-s</span> <span class="nt">-X</span> POST http://localhost:8444/m42Services/api/webhooks <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span> <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"url": "http://example.com/hook", "events": ["ticket.created"]}'</span>
+<span class="c"># → 201, returns webhook ID + event subscription</span>
+</code></pre></div></div>
+
+<p>JSM got a similar treatment with <code class="language-plaintext highlighter-rouge">/rest/webhooks/1.0/webhook</code> — the standard Atlassian webhook path. Now you can actually test event-driven approval flows without pretending the webhook exists.</p>
+
+<h2 id="fudo-account-sync-the-silent-breaker">Fudo Account Sync: The Silent Breaker</h2>
+
+<p>This one was subtle. The Fudo PAM mock required a <code class="language-plaintext highlighter-rouge">server_id</code> when creating accounts. Makes sense in production — you need to know which server the account lives on. But in an onboarding pipeline, the first thing you do is create the account. You don’t necessarily have the server mapping yet.</p>
+
+<p>The fix: auto-assign the first available server when <code class="language-plaintext highlighter-rouge">server_id</code> is omitted. The pipeline keeps flowing, and the mapping can be refined later. Small change, big difference for anyone trying the onboarding demo.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># No server_id → auto-assigns to first available server</span>
+curl <span class="nt">-s</span> <span class="nt">-X</span> POST http://localhost:8443/api/v2/accounts <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span> <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Content-Type: application/json"</span> <span class="se">\</span>
+  <span class="nt">-d</span> <span class="s1">'{"name": "new-account", "login": "testuser"}'</span>
+<span class="c"># → 201, server_id: "20000000-0000-0000-0000-000000000001"</span>
+</code></pre></div></div>
+
+<h2 id="the-code-quality-pass">The Code Quality Pass</h2>
+
+<p>Fixing bugs is satisfying. But the codebase had accumulated some debt that was bugging me.</p>
+
+<p><strong>The double exports.</strong> Every single <code class="language-plaintext highlighter-rouge">server.js</code> — all seven of them — ended with:</p>
+
+<div class="language-js highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">module</span><span class="p">.</span><span class="nx">exports</span> <span class="o">=</span> <span class="nx">app</span><span class="p">;</span>
+
+<span class="nx">module</span><span class="p">.</span><span class="nx">exports</span> <span class="o">=</span> <span class="nx">app</span><span class="p">;</span>
+</code></pre></div></div>
+
+<p>Harmless, but it screams “nobody reviewed this.” Gone now.</p>
+
+<p><strong>Compressed server files.</strong> The Express app setup was crammed into as few lines as possible. Health endpoints were one-liners. No section comments. Reading a server.js felt like decoding morse code. I reformatted all of them with consistent sections:</p>
+
+<div class="language-js highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// --- Middleware ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">cors</span><span class="p">());</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">express</span><span class="p">.</span><span class="nx">json</span><span class="p">());</span>
+
+<span class="c1">// --- Public Routes ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="dl">'</span><span class="s1">/api/ad/auth</span><span class="dl">'</span><span class="p">,</span> <span class="nx">require</span><span class="p">(</span><span class="dl">'</span><span class="s1">./routes/auth</span><span class="dl">'</span><span class="p">));</span>
+
+<span class="c1">// --- Protected Routes ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="dl">'</span><span class="s1">/api/ad/users</span><span class="dl">'</span><span class="p">,</span> <span class="nx">authMiddleware</span><span class="p">,</span> <span class="nx">require</span><span class="p">(</span><span class="dl">'</span><span class="s1">./routes/users</span><span class="dl">'</span><span class="p">));</span>
+
+<span class="c1">// --- Health &amp; Admin ---</span>
+<span class="nx">app</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="dl">'</span><span class="s1">/health</span><span class="dl">'</span><span class="p">,</span> <span class="p">(</span><span class="nx">req</span><span class="p">,</span> <span class="nx">res</span><span class="p">)</span> <span class="o">=&gt;</span> <span class="p">{</span>
+  <span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="p">({</span> <span class="na">status</span><span class="p">:</span> <span class="dl">'</span><span class="s1">ok</span><span class="dl">'</span><span class="p">,</span> <span class="na">service</span><span class="p">:</span> <span class="dl">'</span><span class="s1">ad-mock-api</span><span class="dl">'</span><span class="p">,</span> <span class="na">domain</span><span class="p">:</span> <span class="dl">'</span><span class="s1">corp.local</span><span class="dl">'</span> <span class="p">});</span>
+<span class="p">});</span>
+</code></pre></div></div>
+
+<p><strong>The pipeline engine.</strong> This one was worse. Synchronous file reads everywhere — <code class="language-plaintext highlighter-rouge">fs.readFileSync</code> in async handlers, <code class="language-plaintext highlighter-rouge">fs.existsSync</code> before every read, <code class="language-plaintext highlighter-rouge">fs.readdirSync</code> for listing pipelines. In a web server. Serving API requests.</p>
+
+<p>Converted everything to <code class="language-plaintext highlighter-rouge">fs.promises.*</code> with proper async/await. Added input validation (the pipeline runner would happily try to execute <code class="language-plaintext highlighter-rouge">undefined</code>). Added structured JSON logging instead of bare <code class="language-plaintext highlighter-rouge">console.log</code>.</p>
+
+<p><strong>Prettier + ESLint.</strong> Added <code class="language-plaintext highlighter-rouge">.prettierrc.json</code> and <code class="language-plaintext highlighter-rouge">.eslintrc.json</code> to the repo root. Ran Prettier across all 115 source files. Now <code class="language-plaintext highlighter-rouge">npm run format</code> and <code class="language-plaintext highlighter-rouge">npm run lint</code> work from the project root.</p>
+
+<h2 id="the-matrix42-fragment-api">The Matrix42 Fragment API</h2>
+
+<p>This was a documentation problem that became a code problem. The Matrix42 mock had fragments — data objects organized by data definition name. You could create them, read them by ID, update them. But:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">GET /api/data/fragments/:ddName</code> (without an ID) → 404. No way to list fragments.</li>
+  <li><code class="language-plaintext highlighter-rouge">DELETE /api/data/fragments/:ddName/:fragmentId</code> → didn’t exist.</li>
+</ul>
+
+<p>So CRUD was missing the L and the D. Added both:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># List all fragments for a data definition</span>
+curl <span class="nt">-s</span> http://localhost:8444/m42Services/api/data/fragments/SPSUserClassBase <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span> | jq <span class="s1">'.items | length'</span>
+<span class="c"># → 10</span>
+
+<span class="c"># Delete a specific fragment</span>
+curl <span class="nt">-s</span> <span class="nt">-X</span> DELETE http://localhost:8444/m42Services/api/data/fragments/SPSUserClassBase/some-id <span class="se">\</span>
+  <span class="nt">-H</span> <span class="s2">"Authorization: Bearer pamlab-dev-token"</span>
+<span class="c"># → 204 No Content</span>
+</code></pre></div></div>
+
+<h2 id="the-smoke-test">The Smoke Test</h2>
+
+<p>I wrote <code class="language-plaintext highlighter-rouge">scripts/smoke-test.sh</code> — one script that tests the complete onboarding path:</p>
+
+<ol>
+  <li>Health checks on all 6 services</li>
+  <li>AD auth (valid + invalid credentials)</li>
+  <li>Remedy auth (valid + invalid)</li>
+  <li>Matrix42 ticket creation</li>
+  <li>AD user creation + group assignment</li>
+  <li>Fudo account creation (without server_id)</li>
+  <li>Matrix42 webhook registration</li>
+  <li>JSM webhook registration</li>
+  <li>Pipeline dry-run</li>
+</ol>
+
+<p>Each step prints <code class="language-plaintext highlighter-rouge">[PASS]</code> or <code class="language-plaintext highlighter-rouge">[FAIL]</code>. Exit code 0 means everything works. CI-ready.</p>
+
+<h2 id="the-readme-restructure">The README Restructure</h2>
+
+<p>The README got feedback that it was too dense up front. Fair point — the first thing you saw was a 9-row system table, a “Problem” section, and a “Solution” section, before you even got to <code class="language-plaintext highlighter-rouge">docker-compose up</code>.</p>
+
+<p>Restructured it: <strong>TL;DR → Getting Started → Minimal Quickstart → Architecture</strong>. The system table moved below the quick start. Added a “Minimal Quickstart” section that goes from zero to working in three curl commands (Matrix42 ticket → AD user → group assignment). CyberArk is now clearly marked as optional.</p>
+
+<p>Also added a “Mock API Realism” section. Because this is a sandbox, not a production clone, and that should be obvious to anyone evaluating it.</p>
+
+<h2 id="the-numbers">The Numbers</h2>
+
+<p>Before today:</p>
+<ul>
+  <li>82 tests passing, 8 failing, 8 warnings</li>
+  <li>Auth validation: non-existent</li>
+  <li>Webhooks: missing</li>
+  <li>Code style: inconsistent</li>
+</ul>
+
+<p>After today:</p>
+<ul>
+  <li><strong>124 tests passing, 0 failing, 0 warnings</strong></li>
+  <li>Auth rejects invalid credentials across all services</li>
+  <li>Webhooks work for Matrix42 and JSM</li>
+  <li>Prettier + ESLint across the entire codebase</li>
+  <li>One-command smoke test for the full onboarding path</li>
+</ul>
+
+<h2 id="what-i-learned">What I Learned</h2>
+
+<p>Mock APIs are deceptively easy to get wrong. The happy path works from day one — but the error paths, the auth validation, the edge cases in CRUD operations? Those are what make a sandbox actually useful for development.</p>
+
+<p>If your mock accepts any password, your integration code will never handle auth failures. If your mock doesn’t have webhooks, your event-driven workflows are built on assumptions. If your test report has warnings that you’ve been ignoring, your quality story has holes.</p>
+
+<p>Today was about closing those holes. Not glamorous, but the kind of work that separates a demo from a tool.</p>
+
+<hr />
+
+<p><em>PAMlab is open source under Apache 2.0: <a href="https://github.com/BenediktSchackenberg/PAMlab">github.com/BenediktSchackenberg/PAMlab</a></em></p>
+
+<p><em>Previous posts: <a href="/2026/03/26/pamlab-dev-sandbox.html">Introducing PAMlab</a> · <a href="/2026/03/28/pamlab-studio-v2.html">PAMlab Studio V2</a></em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="pamlab" /><category term="pam" /><category term="fudo-pam" /><category term="active-directory" /><category term="matrix42-automation" /><category term="matrix42-esm" /><category term="servicenow" /><category term="jira-service-management" /><category term="bmc-remedy" /><category term="security-automation" /><category term="itsm-integration" /><category term="access-management" /><category term="privileged-access-management" /><category term="webhook-automation" /><category term="pipeline-engine" /><category term="devops" /><category term="open-source" /><summary type="html"><![CDATA[You know that moment when your test suite is green, your README looks great, and then someone actually uses your project and finds that the login endpoint accepts literally any password?]]></summary></entry><entry><title type="html">PAMlab Studio: From ‘It Works On My Machine’ to ‘It Works Everywhere’ 🔧</title><link href="https://schackenberg.com/2026/03/28/pamlab-studio-v2.html" rel="alternate" type="text/html" title="PAMlab Studio: From ‘It Works On My Machine’ to ‘It Works Everywhere’ 🔧" /><published>2026-03-28T00:00:00+02:00</published><updated>2026-03-28T00:00:00+02:00</updated><id>https://schackenberg.com/2026/03/28/pamlab-studio-v2</id><content type="html" xml:base="https://schackenberg.com/2026/03/28/pamlab-studio-v2.html"><![CDATA[<p>Two days ago I <a href="/2026/03/26/pamlab-dev-sandbox.html">released PAMlab</a> — a sandbox with mock APIs for building PAM integration scripts. Three APIs, some PowerShell templates, a basic web UI. Cool, but kind of bare bones.</p>
+
+<p>Today it’s a completely different beast. And the story of how it got there is worth telling, because it touches on something I think most tooling projects get wrong: <strong>the gap between “technically works” and “someone would actually use this.”</strong></p>
+
+<h2 id="the-problem-with-v1">The Problem With V1</h2>
+
+<p>PAMlab v1 had working mock APIs and a code editor. You could write PowerShell, hit Run, and see results. Mission accomplished, right?</p>
+
+<p>Not really. Here’s what happened when I sat down to actually <em>use</em> it:</p>
+
+<ol>
+  <li>I loaded the Onboarding template. It created a user called “Sarah Connor” in the AD mock.</li>
+  <li>I tweaked some params. Ran it again. <strong>409 Conflict</strong> — user already exists.</li>
+  <li>I opened the Emergency Revoke template. It tried to block a Fudo user by ID. The ID was <code class="language-plaintext highlighter-rouge">FROM_STEP_5</code>. <strong>422 — “Valid user_id required.”</strong></li>
+  <li>I clicked the Debug button. Nothing happened. Export? Nothing. Save? You guessed it.</li>
+</ol>
+
+<p>The buttons were decorative. The templates had placeholder values that couldn’t resolve. And running the same workflow twice was a guaranteed crash because the first run’s test data polluted the second run.</p>
+
+<p>This is the kind of thing that separates a proof of concept from a tool. And I had a proof of concept.</p>
+
+<h2 id="the-fix-everything">The Fix: Everything</h2>
+
+<p>Instead of patching individual bugs, I decided to rebuild the entire user experience in one session. Here’s what that looked like.</p>
+
+<h3 id="cross-step-references-the-non-obvious-problem">Cross-Step References (The Non-Obvious Problem)</h3>
+
+<p>This was the most interesting engineering challenge. In a real provisioning workflow, steps depend on each other:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Step 1: Create Matrix42 Ticket     → returns ticket_id
+Step 5: Create Fudo PAM User       → returns user_id
+Step 6: Add User to Fudo Group     → needs Step 5's user_id
+Step 8: Close Ticket               → needs Step 1's ticket_id
+</code></pre></div></div>
+
+<p>In production PowerShell, you’d write <code class="language-plaintext highlighter-rouge">$step5Result.id</code>. But in the PAMlab runner, the script is parsed into API calls and executed sequentially. There’s no PowerShell runtime — just a JavaScript loop calling <code class="language-plaintext highlighter-rouge">fetch()</code>.</p>
+
+<p>The solution was a step resolver that sits between the parser and the executor:</p>
+
+<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// After each step, extract IDs from the response</span>
+<span class="nx">stepResults</span><span class="p">[</span><span class="nx">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="nx">extractIds</span><span class="p">(</span><span class="nx">res</span><span class="p">.</span><span class="nx">data</span><span class="p">);</span>
+
+<span class="c1">// Before executing the next step, resolve references</span>
+<span class="kd">const</span> <span class="nx">resolvedCall</span> <span class="o">=</span> <span class="nx">resolveStepReferences</span><span class="p">(</span><span class="nx">calls</span><span class="p">[</span><span class="nx">i</span><span class="p">],</span> <span class="nx">stepResults</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>The resolver understands different response formats: Fudo returns <code class="language-plaintext highlighter-rouge">{ id: "..." }</code>, Matrix42 returns <code class="language-plaintext highlighter-rouge">{ ID: "..." }</code>, ServiceNow wraps everything in <code class="language-plaintext highlighter-rouge">{ result: { sys_id: "..." } }</code>, and Jira uses <code class="language-plaintext highlighter-rouge">{ key: "ITSM-12" }</code>. One function, five different ID extraction patterns.</p>
+
+<p>It’s the kind of plumbing that nobody notices when it works, but breaks everything when it doesn’t.</p>
+
+<h3 id="the-test-sandbox">The Test Sandbox</h3>
+
+<p>The second big problem: running templates more than once. The Onboarding template creates “Sarah Connor” — run it twice and the AD mock returns 409 because Sarah already exists.</p>
+
+<p>The fix was a test runner that generates random identities:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Template says: s.connor / Sarah Connor
+Test run uses: test-a3f8b / Test User A3F8B
+</code></pre></div></div>
+
+<p>It replaces every known demo username in the generated script with a random identifier, runs it, and then offers a “Cleanup” button that deletes everything the test created. AD users, Fudo users, group memberships, tickets — all tracked during execution and reversible after.</p>
+
+<p>Combined with a “Reset Mock Data” button that reloads all seed data across all 7 APIs, you can now iterate on workflows indefinitely without accumulating garbage state.</p>
+
+<h3 id="stable-uuids-the-subtle-fix">Stable UUIDs (The Subtle Fix)</h3>
+
+<p>Here’s a fun one. The Fudo mock used <code class="language-plaintext highlighter-rouge">uuidv4()</code> to generate IDs for all seed data — users, groups, safes, servers. Every time the API restarted, every ID changed.</p>
+
+<p>This meant the workflow templates couldn’t reference Fudo groups or safes by ID, because the IDs were different every time. I replaced all seed IDs with deterministic UUIDs:</p>
+
+<div class="language-javascript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Before: random every restart</span>
+<span class="p">{</span> <span class="nl">id</span><span class="p">:</span> <span class="nx">uuidv4</span><span class="p">(),</span> <span class="nx">name</span><span class="p">:</span> <span class="dl">'</span><span class="s1">RDP-Server-Admins</span><span class="dl">'</span> <span class="p">}</span>
+
+<span class="c1">// After: stable forever</span>
+<span class="p">{</span> <span class="na">id</span><span class="p">:</span> <span class="dl">'</span><span class="s1">70000000-0000-0000-0000-000000000001</span><span class="dl">'</span><span class="p">,</span> <span class="na">name</span><span class="p">:</span> <span class="dl">'</span><span class="s1">RDP-Server-Admins</span><span class="dl">'</span> <span class="p">}</span>
+</code></pre></div></div>
+
+<p>Simple change, huge impact. Now templates can hard-reference <code class="language-plaintext highlighter-rouge">70000000-0000-0000-0000-000000000001</code> and it’ll always be the RDP-Server-Admins group.</p>
+
+<h3 id="five-real-templates">Five Real Templates</h3>
+
+<p>With stable IDs and cross-step resolution, I could finally build templates that actually <em>work</em>:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Template</th>
+      <th>Steps</th>
+      <th>Systems</th>
+      <th>What Happens</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Employee Onboarding</td>
+      <td>8</td>
+      <td>Matrix42 → AD → Fudo</td>
+      <td>Ticket → User → Groups → PAM → Policy → Close</td>
+    </tr>
+    <tr>
+      <td>Temp Server Access</td>
+      <td>4</td>
+      <td>Matrix42 → AD → Fudo</td>
+      <td>Ticket → Group → Time-Limited Policy → Close</td>
+    </tr>
+    <tr>
+      <td>Offboarding</td>
+      <td>5</td>
+      <td>AD → Fudo → ServiceNow</td>
+      <td>Remove → Block → Disable → Incident</td>
+    </tr>
+    <tr>
+      <td>Emergency Revoke</td>
+      <td>5</td>
+      <td>Fudo → AD → ServiceNow</td>
+      <td>🚨 Block → Disable → Remove → Security Incident</td>
+    </tr>
+    <tr>
+      <td>Project Access</td>
+      <td>4</td>
+      <td>AD → Fudo → Jira</td>
+      <td>Group → Web Policy → DB Policy → Jira Issue</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>All five templates verified end-to-end: <strong>26 API calls, 26 successful responses.</strong> You can load any of them, hit Run, and watch the entire flow execute with live status updates in the inline results panel.</p>
+
+<h3 id="the-access-policy-model">The Access Policy Model</h3>
+
+<p>While building templates, I realized the Fudo mock was missing a critical concept: <strong>Access Policies</strong>. In real Fudo, the access chain is:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>AD Group (GRP-RDP-Admins)
+  → linked via ad_group_dn to
+Fudo Group (RDP-Server-Admins)
+  → Access Policy binds to
+Fudo Safe (IT-Administration)
+  → contains
+Servers (DC01, DB-PROD, FileServer01) + Accounts
+  → accessed via
+Listener (RDP / SSH)
+</code></pre></div></div>
+
+<p>A user in the group can access all servers in the safe through the listener. I implemented the full model:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">POST /api/v2/access-policies</code> — create policies with group, safe, listener, time restrictions, and approval requirements</li>
+  <li><code class="language-plaintext highlighter-rouge">GET /api/v2/access-policies/check/:user_id/:safe_id</code> — check if a user has access to a specific safe</li>
+  <li>Seed data with three pre-configured policies</li>
+</ul>
+
+<p>This is the kind of domain modeling that makes mock APIs actually useful for testing — not just “does the API respond” but “does the business logic flow make sense.”</p>
+
+<h3 id="fudo-mock-expansion">Fudo Mock Expansion</h3>
+
+<p>While at it, I expanded the infrastructure:</p>
+
+<ul>
+  <li><strong>6 servers</strong> (was 3): DC01, DB-PROD, APP-ERP, FileServer01, Web-PROD, Citrix01</li>
+  <li><strong>4 safes</strong> (was 2): IT-Administration, Application-Access, File-Server-Access, Web-Server-Deployment</li>
+  <li><strong>6 accounts</strong>: One per server with realistic names</li>
+  <li>All servers in the Production pool</li>
+</ul>
+
+<h3 id="flow-visualization">Flow Visualization</h3>
+
+<p>The workflow builder now shows your steps as a visual flow diagram:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>[Matrix42 🎫]──→──[AD 🏢]──→──[AD 🏢]──→──[Fudo 🔐]──→──[Fudo 🔐]──→──[Matrix42 🎫]
+ Create Ticket    Create User   Add Group   Create User   Create Policy   Close Ticket
+     ✅              ✅            ✅           ⏳            ⏸              ⏸
+</code></pre></div></div>
+
+<p>Each node is colored by system (blue=AD, green=Fudo, purple=Matrix42, orange=ServiceNow), shows the step label, and has a live status indicator. When you run the workflow, nodes light up one by one.</p>
+
+<h3 id="production-export">Production Export</h3>
+
+<p>Mock scripts are useless if you can’t deploy them. PAMlab Studio now has a production config system where you configure real system URLs and auth methods:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>System</th>
+      <th>Auth Method</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Fudo PAM</td>
+      <td>API Token</td>
+    </tr>
+    <tr>
+      <td>Matrix42</td>
+      <td>API Key</td>
+    </tr>
+    <tr>
+      <td>Active Directory</td>
+      <td>LDAP Bind</td>
+    </tr>
+    <tr>
+      <td>ServiceNow</td>
+      <td>OAuth2 (Client ID/Secret)</td>
+    </tr>
+    <tr>
+      <td>Jira SM</td>
+      <td>API Token</td>
+    </tr>
+    <tr>
+      <td>BMC Remedy</td>
+      <td>Basic Auth</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Hit “🏭 Export for Production” and the script is regenerated with proper auth blocks. Same workflow logic, different endpoints and credentials. The config can be exported/imported as JSON (with passwords masked).</p>
+
+<h3 id="the-welcome-screen">The Welcome Screen</h3>
+
+<p>New users no longer land on a dashboard with green dots and no context. There’s now a welcome screen with:</p>
+
+<ul>
+  <li>Feature overview (Build → Test → Ship)</li>
+  <li>“Start with a Demo” button that loads the Onboarding template</li>
+  <li>“Build from Scratch” option</li>
+</ul>
+
+<p>It’s skippable and only shows once (localStorage flag). Small thing, but it’s the difference between “what am I looking at” and “oh, I should click this.”</p>
+
+<h3 id="everything-else">Everything Else</h3>
+
+<ul>
+  <li><strong>Run History</strong>: All executions saved in localStorage, viewable as a table with expandable details</li>
+  <li><strong>Live Dashboard Stats</strong>: Users, servers, groups, sessions, pending requests — fetched from Fudo API in real time</li>
+  <li><strong>Quick Actions</strong>: One-click cards for common demos (Onboarding, Emergency Revoke)</li>
+  <li><strong>Keyboard Shortcuts</strong>: Ctrl+Enter (Run), Ctrl+S (Save), Ctrl+E (Export)</li>
+  <li><strong>Settings Redesign</strong>: Three tabs — Mock APIs, Production Config, Preferences</li>
+  <li><strong>Mock Data Reset</strong>: POST /reset on all APIs to reload seed data</li>
+</ul>
+
+<h2 id="interactive-demo">Interactive Demo</h2>
+
+<p>Want to see it in action without cloning the repo? Here’s an interactive walkthrough:</p>
+
+<div style="position: relative; width: 100%; max-width: 960px; margin: 30px auto;">
+<iframe id="pamlab-demo" src="/assets/demos/pamlab-studio-v2-demo.html" style="width: 100%; height: 640px; border: 2px solid #333; border-radius: 12px; background: #0a0a0f;" allowfullscreen=""></iframe>
+</div>
+
+<p style="text-align: center; margin-top: -15px;">
+<em>Use arrow keys or click the navigation dots. <a href="/assets/demos/pamlab-studio-v2-demo.html" target="_blank">Open fullscreen ↗</a></em>
+</p>
+
+<h2 id="the-numbers">The Numbers</h2>
+
+<p>Over the course of one (long) day:</p>
+
+<ul>
+  <li><strong>1,400+ lines</strong> of new TypeScript/React code</li>
+  <li><strong>19 files</strong> changed across frontend and all 7 mock APIs</li>
+  <li><strong>6 new components</strong>: Welcome, FlowDiagram, RunHistory, testRunner, stepResolver, productionConfig</li>
+  <li><strong>5 workflow templates</strong> verified end-to-end (26 API calls each)</li>
+  <li><strong>0 production systems</strong> were harmed in the making of this update</li>
+</ul>
+
+<h2 id="what-i-learned">What I Learned</h2>
+
+<p>Building developer tools is different from building user-facing products. The audience is smaller but way more demanding. They’ll find every edge case in the first five minutes because that’s literally what they do for a living.</p>
+
+<p>The biggest lesson: <strong>demo data matters more than features.</strong> The test sandbox and mock data reset took maybe 20% of the development time but solved 80% of the usability problems. Nobody cares about your flow visualization if they can’t run the same template twice.</p>
+
+<p>The second lesson: <strong>cross-system reference resolution is the hard part of workflow automation.</strong> Not the individual API calls — those are straightforward. It’s the <code class="language-plaintext highlighter-rouge">$step5Result.id</code> problem. Every orchestration tool eventually has to solve this, and most do it poorly.</p>
+
+<h2 id="try-it">Try It</h2>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>git clone https://github.com/BenediktSchackenberg/PAMlab.git
+<span class="nb">cd </span>PAMlab
+docker-compose up
+<span class="c"># Open http://localhost:3000</span>
+</code></pre></div></div>
+
+<p>Load a template. Hit Run. Watch 8 API calls cascade across three different systems. Then hit “🧪 Test Run” and do it again with random data. Then export the script, change the URLs, and run it against your real environment.</p>
+
+<p>That’s the whole point: <strong>build once, test safely, deploy anywhere.</strong></p>
+
+<p><a href="https://github.com/BenediktSchackenberg/PAMlab">GitHub</a> — Apache 2.0, contributions welcome.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="pamlab" /><category term="pam" /><category term="fudo" /><category term="workflow-automation" /><category term="devtools" /><category term="react" /><category term="typescript" /><category term="security" /><category term="active-directory" /><category term="servicenow" /><category term="jira" /><summary type="html"><![CDATA[Two days ago I released PAMlab — a sandbox with mock APIs for building PAM integration scripts. Three APIs, some PowerShell templates, a basic web UI. Cool, but kind of bare bones.]]></summary></entry></feed>

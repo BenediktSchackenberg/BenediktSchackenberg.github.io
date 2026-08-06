@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Building an Endpoint Management Platform from Scratch — Benedikt Schackenberg</title>
+  <meta name="description" content="Software Engineer · Database Architect · Building tools that make IT operations easier.">
+  <link rel="canonical" href="https://schackenberg.com/2026/02/08/openclaw-inventory-setup.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Building an Endpoint Management Platform from Scratch</h1>
+  
+  <div class="meta">
+    <time>February 08, 2026</time>
+    
+    
+      <br>
+      <span class="tag">openclaw</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>I got tired of manually checking what’s installed on my Windows machines. SSH into one, run some commands, note it down somewhere, repeat for the next one. You know the drill.</p>
+
+<p>So I built something better.</p>
+
+<h2 id="the-problem">The Problem</h2>
+
+<p>I have about a dozen Windows machines scattered around my network. Some are workstations, some are servers, one is a test rig that I keep breaking and rebuilding. Keeping track of what’s running on each one was becoming a nightmare.</p>
+
+<p>Commercial solutions like SCCM or Intune exist, but they’re either expensive, overcomplicated, or both. I wanted something lightweight that I could self-host and actually understand.</p>
+
+<h2 id="what-i-built">What I Built</h2>
+
+<p>OpenClaw Inventory is an endpoint management platform that does a few things really well:</p>
+
+<ul>
+  <li><strong>Collects hardware and software inventory</strong> automatically from Windows machines</li>
+  <li><strong>Deploys software</strong> remotely (MSI/EXE with silent install flags)</li>
+  <li><strong>Runs commands</strong> on any machine from a central dashboard</li>
+  <li><strong>Groups devices</strong> however you want</li>
+  <li><strong>Tracks security status</strong> - firewall, BitLocker, UAC, local admins</li>
+</ul>
+
+<p>It’s basically what I wished existed when I started managing multiple Windows boxes.</p>
+
+<h2 id="architecture">Architecture</h2>
+
+<p>The setup has four main pieces:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌─────────────────────────────────────────────────────────────┐
+│                    Web Dashboard (Next.js)                   │
+│         http://your-server:3000                              │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   Backend API (FastAPI)                      │
+│         http://your-server:8080                              │
+│         • Inventory storage (PostgreSQL + TimescaleDB)       │
+│         • Job queue and execution tracking                   │
+│         • Package catalog                                    │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   OpenClaw Gateway                           │
+│         http://your-server:18789                             │
+│         • Node communication hub                             │
+│         • Command routing                                    │
+└─────────────────────────────────────────────────────────────┘
+                              │
+            ┌─────────────────┼─────────────────┐
+            ▼                 ▼                 ▼
+      ┌──────────┐      ┌──────────┐      ┌──────────┐
+      │ Windows  │      │ Windows  │      │ Windows  │
+      │  Agent   │      │  Agent   │      │  Agent   │
+      │  (PC 1)  │      │  (PC 2)  │      │  (PC N)  │
+      └──────────┘      └──────────┘      └──────────┘
+</code></pre></div></div>
+
+<p>The Windows agents are .NET 8 services that run in the background and report back to the gateway. The backend stores everything in PostgreSQL with TimescaleDB for time-series data. The frontend is a Next.js dashboard that makes it all usable.</p>
+
+<h2 id="prerequisites">Prerequisites</h2>
+
+<p>Before we start, you’ll need:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Component</th>
+      <th>Version</th>
+      <th>Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Ubuntu Server</td>
+      <td>22.04+</td>
+      <td>Host OS</td>
+    </tr>
+    <tr>
+      <td>PostgreSQL</td>
+      <td>16+</td>
+      <td>Database</td>
+    </tr>
+    <tr>
+      <td>TimescaleDB</td>
+      <td>2.x</td>
+      <td>Time-series extension</td>
+    </tr>
+    <tr>
+      <td>Python</td>
+      <td>3.12+</td>
+      <td>Backend API</td>
+    </tr>
+    <tr>
+      <td>Node.js</td>
+      <td>20+</td>
+      <td>Frontend dashboard</td>
+    </tr>
+    <tr>
+      <td>OpenClaw Gateway</td>
+      <td>Latest</td>
+      <td>Node communication</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>I’m running all of this on a single Ubuntu box, but you could split it up if you wanted to.</p>
+
+<h2 id="step-1-database-setup">Step 1: Database Setup</h2>
+
+<p>TimescaleDB is PostgreSQL with superpowers for time-series data. We’ll use it to store inventory snapshots and job history efficiently.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Add the TimescaleDB repository</span>
+<span class="nb">sudo </span>apt <span class="nb">install</span> <span class="nt">-y</span> gnupg postgresql-common apt-transport-https lsb-release wget
+<span class="nb">sudo</span> /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh <span class="nt">-y</span>
+
+<span class="nb">echo</span> <span class="s2">"deb https://packagecloud.io/timescale/timescaledb/ubuntu/ </span><span class="si">$(</span>lsb_release <span class="nt">-c</span> <span class="nt">-s</span><span class="si">)</span><span class="s2"> main"</span> <span class="se">\</span>
+  | <span class="nb">sudo tee</span> /etc/apt/sources.list.d/timescaledb.list
+
+wget <span class="nt">--quiet</span> <span class="nt">-O</span> - https://packagecloud.io/timescale/timescaledb/gpgkey | <span class="nb">sudo </span>apt-key add -
+<span class="nb">sudo </span>apt update
+
+<span class="c"># Install PostgreSQL 16 with TimescaleDB</span>
+<span class="nb">sudo </span>apt <span class="nb">install</span> <span class="nt">-y</span> postgresql-16 timescaledb-2-postgresql-16
+
+<span class="c"># Let TimescaleDB tune itself</span>
+<span class="nb">sudo </span>timescaledb-tune <span class="nt">--quiet</span> <span class="nt">--yes</span>
+<span class="nb">sudo </span>systemctl restart postgresql
+
+<span class="c"># Create the database</span>
+<span class="nb">sudo</span> <span class="nt">-u</span> postgres psql <span class="nt">-c</span> <span class="s2">"CREATE USER openclaw WITH PASSWORD 'your-secure-password';"</span>
+<span class="nb">sudo</span> <span class="nt">-u</span> postgres psql <span class="nt">-c</span> <span class="s2">"CREATE DATABASE inventory OWNER openclaw;"</span>
+<span class="nb">sudo</span> <span class="nt">-u</span> postgres psql <span class="nt">-d</span> inventory <span class="nt">-c</span> <span class="s2">"CREATE EXTENSION IF NOT EXISTS timescaledb;"</span>
+</code></pre></div></div>
+
+<p>Pick a real password. Don’t use <code class="language-plaintext highlighter-rouge">your-secure-password</code>. I know you were about to.</p>
+
+<h2 id="step-2-backend">Step 2: Backend</h2>
+
+<p>The backend is a FastAPI app that handles all the API endpoints and database operations.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Clone the repo</span>
+git clone https://github.com/BenediktSchackenberg/openclaw-windows-agent.git
+<span class="nb">cd </span>openclaw-windows-agent
+
+<span class="c"># Set up Python environment</span>
+<span class="nb">cd </span>backend
+python3 <span class="nt">-m</span> venv venv
+<span class="nb">source </span>venv/bin/activate
+pip <span class="nb">install</span> <span class="nt">-r</span> requirements.txt
+
+<span class="c"># Configure the database connection</span>
+<span class="nb">export </span><span class="nv">DATABASE_URL</span><span class="o">=</span><span class="s2">"postgresql://openclaw:your-secure-password@localhost:5432/inventory"</span>
+
+<span class="c"># Start the backend</span>
+uvicorn main:app <span class="nt">--host</span> 0.0.0.0 <span class="nt">--port</span> 8080
+</code></pre></div></div>
+
+<p>For production, you’ll want a systemd service so it starts on boot:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo tee</span> /etc/systemd/system/openclaw-inventory.service <span class="o">&lt;&lt;</span> <span class="sh">'</span><span class="no">EOF</span><span class="sh">'
+[Unit]
+Description=OpenClaw Inventory API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=your-user
+WorkingDirectory=/path/to/openclaw-windows-agent/backend
+Environment="DATABASE_URL=postgresql://openclaw:your-secure-password@localhost:5432/inventory"
+ExecStart=/path/to/openclaw-windows-agent/backend/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+</span><span class="no">EOF
+
+</span><span class="nb">sudo </span>systemctl daemon-reload
+<span class="nb">sudo </span>systemctl <span class="nb">enable</span> <span class="nt">--now</span> openclaw-inventory
+</code></pre></div></div>
+
+<p>Replace the paths and credentials with your actual values.</p>
+
+<h2 id="step-3-frontend">Step 3: Frontend</h2>
+
+<p>The dashboard is a Next.js app. Pretty standard stuff.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">cd</span> ../frontend
+npm <span class="nb">install</span>
+
+<span class="c"># For development</span>
+npm run dev
+
+<span class="c"># For production</span>
+npm run build
+npm start
+</code></pre></div></div>
+
+<p>Production systemd service:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo tee</span> /etc/systemd/system/openclaw-inventory-ui.service <span class="o">&lt;&lt;</span> <span class="sh">'</span><span class="no">EOF</span><span class="sh">'
+[Unit]
+Description=OpenClaw Inventory UI
+After=network.target
+
+[Service]
+Type=simple
+User=your-user
+WorkingDirectory=/path/to/openclaw-windows-agent/frontend
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+</span><span class="no">EOF
+
+</span><span class="nb">sudo </span>systemctl daemon-reload
+<span class="nb">sudo </span>systemctl <span class="nb">enable</span> <span class="nt">--now</span> openclaw-inventory-ui
+</code></pre></div></div>
+
+<h2 id="step-4-gateway">Step 4: Gateway</h2>
+
+<p>The OpenClaw Gateway is the communication hub. It handles the connection between the backend and all your Windows agents.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Install OpenClaw</span>
+npm <span class="nb">install</span> <span class="nt">-g</span> openclaw
+
+<span class="c"># Initialize config</span>
+openclaw init
+
+<span class="c"># Edit the config</span>
+nano ~/.openclaw/openclaw.json
+</code></pre></div></div>
+
+<p>Here’s a minimal config that works:</p>
+
+<div class="language-json highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="p">{</span><span class="w">
+  </span><span class="nl">"gateway"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="nl">"bind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lan"</span><span class="p">,</span><span class="w">
+    </span><span class="nl">"port"</span><span class="p">:</span><span class="w"> </span><span class="mi">18789</span><span class="w">
+  </span><span class="p">},</span><span class="w">
+  </span><span class="nl">"auth"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="nl">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"token"</span><span class="p">,</span><span class="w">
+    </span><span class="nl">"tokens"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"your-secret-token-here"</span><span class="p">]</span><span class="w">
+  </span><span class="p">},</span><span class="w">
+  </span><span class="nl">"nodes"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="nl">"enabled"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w">
+    </span><span class="nl">"allowCommands"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"*"</span><span class="p">]</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+</span><span class="p">}</span><span class="w">
+</span></code></pre></div></div>
+
+<p>Generate a proper token. Something like <code class="language-plaintext highlighter-rouge">openssl rand -hex 24</code> works.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Start the gateway</span>
+openclaw gateway start
+</code></pre></div></div>
+
+<h2 id="step-5-firewall">Step 5: Firewall</h2>
+
+<p>Open the ports you need:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo </span>ufw allow 3000/tcp    <span class="c"># Frontend</span>
+<span class="nb">sudo </span>ufw allow 8080/tcp    <span class="c"># Backend API</span>
+<span class="nb">sudo </span>ufw allow 18789/tcp   <span class="c"># Gateway</span>
+</code></pre></div></div>
+
+<h2 id="step-6-verify-everything-works">Step 6: Verify Everything Works</h2>
+
+<p>Quick sanity check:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Service</th>
+      <th>URL</th>
+      <th>What you should see</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Frontend</td>
+      <td><code class="language-plaintext highlighter-rouge">http://your-server:3000</code></td>
+      <td>Dashboard loads</td>
+    </tr>
+    <tr>
+      <td>Backend API</td>
+      <td><code class="language-plaintext highlighter-rouge">http://your-server:8080/docs</code></td>
+      <td>Swagger UI</td>
+    </tr>
+    <tr>
+      <td>Gateway</td>
+      <td><code class="language-plaintext highlighter-rouge">http://your-server:18789</code></td>
+      <td>Connection accepted</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>If any of these don’t work, check systemd logs with <code class="language-plaintext highlighter-rouge">journalctl -u service-name -f</code>.</p>
+
+<h2 id="installing-windows-agents">Installing Windows Agents</h2>
+
+<p>Now for the fun part. On each Windows machine you want to manage, run this in an elevated PowerShell prompt:</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">irm</span><span class="w"> </span><span class="nx">https://raw.githubusercontent.com/BenediktSchackenberg/openclaw-windows-agent/main/installer/Install-OpenClawAgent.ps1</span><span class="w"> </span><span class="nt">-OutFile</span><span class="w"> </span><span class="nx">Install.ps1</span><span class="w">
+</span><span class="o">.</span><span class="n">\Install.ps1</span><span class="w"> </span><span class="nt">-GatewayUrl</span><span class="w"> </span><span class="s2">"http://YOUR-SERVER-IP:18789"</span><span class="w"> </span><span class="nt">-GatewayToken</span><span class="w"> </span><span class="s2">"your-secret-token-here"</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The installer downloads the agent, verifies its hash, installs it to Program Files, and registers a Windows service. Takes about 30 seconds.</p>
+
+<p>To update existing agents, just run the installer again - it preserves your config and only replaces the binary.</p>
+
+<h2 id="a-note-about-admin-rights">A Note About Admin Rights</h2>
+
+<p>The agent needs admin rights for some features:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Feature</th>
+      <th>Needs Admin</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>MSI/EXE software installation</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Windows Update operations</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>BitLocker status</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Security Event Log</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Basic inventory (CPU, RAM, software list)</td>
+      <td>No</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>I recommend running the service as Local System or a dedicated admin service account.</p>
+
+<h2 id="whats-next">What’s Next</h2>
+
+<p>Once everything’s running, your Windows machines will start showing up in the dashboard. From there you can:</p>
+
+<ul>
+  <li>Browse hardware and software inventory</li>
+  <li>Deploy packages to devices or groups</li>
+  <li>Run arbitrary commands</li>
+  <li>Organize devices into groups</li>
+</ul>
+
+<p>I’m still adding features - event log collection and a software vulnerability dashboard are on the roadmap. Check the <a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent">GitHub repo</a> if you want to follow along or contribute.</p>
+
+<h2 id="links">Links</h2>
+
+<ul>
+  <li><a href="https://github.com/BenediktSchackenberg/openclaw-windows-agent">GitHub Repository</a></li>
+  <li><a href="https://github.com/openclaw/openclaw">OpenClaw Gateway</a></li>
+  <li><a href="https://docs.openclaw.ai">Documentation</a></li>
+  <li><a href="https://discord.com/invite/clawd">Discord Community</a></li>
+</ul>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>

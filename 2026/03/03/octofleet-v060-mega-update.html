@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Octofleet v0.6.0: Security Brains, Patch Orchestration & a Navbar That Doesn't Suck 🐙 — Benedikt Schackenberg</title>
+  <meta name="description" content="Two new epics, 50+ commits, dark mode everywhere, and an agent that updates itself">
+  <link rel="canonical" href="https://schackenberg.com/2026/03/03/octofleet-v060-mega-update.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Octofleet v0.6.0: Security Brains, Patch Orchestration & a Navbar That Doesn't Suck 🐙</h1>
+  <p class="subtitle">Two new epics, 50+ commits, dark mode everywhere, and an agent that updates itself</p>
+  <div class="meta">
+    <time>March 03, 2026</time>
+    
+    
+      <br>
+      <span class="tag">octofleet</span><span class="tag">security</span><span class="tag">patching</span><span class="tag">compliance</span><span class="tag">open-source</span><span class="tag">devops</span><span class="tag">endpoint-management</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>You know that feeling when you sit down on a Friday to “fix one small bug” and wake up on Tuesday with two entire feature epics shipped, a redesigned navigation system, and your agents auto-updating themselves from GitHub releases?</p>
+
+<p>Yeah. That happened.</p>
+
+<p>Buckle up — this is a big one. ☕</p>
+
+<hr />
+
+<h2 id="-the-great-dark-mode-migration">🎨 The Great Dark Mode Migration</h2>
+
+<p>Let’s start with the one that annoyed me every single day: <strong>half the app was still bright white.</strong> Login page? Dark. Dashboard? Blinding. It was like walking from a movie theater into a parking lot at noon.</p>
+
+<p>The diagnosis was brutal: <strong>418 hardcoded colors</strong> scattered across the entire frontend. Every <code class="language-plaintext highlighter-rouge">bg-white</code>, every <code class="language-plaintext highlighter-rouge">text-gray-800</code>, every <code class="language-plaintext highlighter-rouge">border-gray-200</code> — all of them completely ignoring the dark mode class on the root element.</p>
+
+<p>The fix? A surgical strike across <strong>23 files, 149 replacements:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Before</th>
+      <th>After</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">bg-white</code></td>
+      <td><code class="language-plaintext highlighter-rouge">bg-white dark:bg-zinc-900</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">text-gray-800</code></td>
+      <td><code class="language-plaintext highlighter-rouge">text-gray-800 dark:text-zinc-100</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">border-gray-200</code></td>
+      <td><code class="language-plaintext highlighter-rouge">border-gray-200 dark:border-zinc-800</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">bg-blue-100 text-blue-800</code></td>
+      <td><code class="language-plaintext highlighter-rouge">bg-blue-500/20 text-blue-400</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>That last one is my favorite trick. Instead of having separate light/dark badge colors, translucent backgrounds (<code class="language-plaintext highlighter-rouge">bg-*-500/20</code>) with bright text (<code class="language-plaintext highlighter-rouge">text-*-400</code>) look great in both modes. Stolen from Discord’s playbook, honestly.</p>
+
+<p><strong>Result:</strong> Every. Single. Page. Now dark. Login ✅ Dashboard ✅ Nodes ✅ Jobs ✅ Vulnerabilities ✅ Security Center ✅ Services ✅ Reports ✅ Settings ✅</p>
+
+<p>No more retina burns at 2 AM. You’re welcome. 🌙</p>
+
+<hr />
+
+<h2 id="-e30-patch--update-orchestration">🔐 E30: Patch &amp; Update Orchestration</h2>
+
+<p>This is the big kahuna. The one feature every IT admin asks about first: <em>“Can it patch my machines?”</em></p>
+
+<p>Before v0.6.0, Octofleet could tell you about vulnerabilities. It could even remediate some of them through the remediation engine. But it didn’t have a proper <strong>patch management pipeline</strong> — you know, the whole ring-based, staged rollout, compliance-tracking thing that makes SCCM admins feel warm and fuzzy.</p>
+
+<p>Now it does.</p>
+
+<h3 id="what-we-built">What We Built</h3>
+
+<p><strong>🗄️ Server Side (Phase 1)</strong></p>
+
+<p>Five new database tables form the backbone:</p>
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">patch_catalog</code> — Your master list of patches with severity, KB numbers, and affected products</li>
+  <li><code class="language-plaintext highlighter-rouge">patch_rings</code> — Deployment rings (Dev → Pilot → Broad → Critical) with configurable delays</li>
+  <li><code class="language-plaintext highlighter-rouge">patch_deployments</code> — Scheduled rollouts targeting specific rings</li>
+  <li><code class="language-plaintext highlighter-rouge">patch_deployment_results</code> — Per-node results tracking</li>
+  <li><code class="language-plaintext highlighter-rouge">patch_catalog_nodes</code> — Which nodes need which patches</li>
+</ul>
+
+<p>Twenty API endpoints under <code class="language-plaintext highlighter-rouge">/api/v1/patches/</code> handle everything from catalog management to deployment approval workflows.</p>
+
+<p>The frontend got a proper <code class="language-plaintext highlighter-rouge">/patches</code> page with four tabs: Catalog, Rings, Deployments, and Compliance. There’s a deployment wizard that walks you through selecting patches, picking a ring, setting a schedule, and kicking it off.</p>
+
+<p><strong>🖥️ Agent Side (Phase 2)</strong></p>
+
+<p>Here’s where it gets spicy. <code class="language-plaintext highlighter-rouge">PatchScanner.cs</code> talks directly to the Windows Update Agent COM API:</p>
+
+<div class="language-csharp highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kt">var</span> <span class="n">updateSession</span> <span class="p">=</span> <span class="k">new</span> <span class="nf">UpdateSession</span><span class="p">();</span>
+<span class="kt">var</span> <span class="n">updateSearcher</span> <span class="p">=</span> <span class="n">updateSession</span><span class="p">.</span><span class="nf">CreateUpdateSearcher</span><span class="p">();</span>
+<span class="kt">var</span> <span class="n">searchResult</span> <span class="p">=</span> <span class="n">updateSearcher</span><span class="p">.</span><span class="nf">Search</span><span class="p">(</span><span class="s">"IsInstalled=0"</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p>Every 6 hours, the agent scans for missing updates and reports back to the server. No WSUS required. No SCCM. Just the agent talking to Windows Update and telling headquarters what’s missing.</p>
+
+<p>The scanner categorizes patches by severity (Critical, Important, Moderate) and maps them to KB numbers so the server-side catalog stays in sync.</p>
+
+<p><strong>Is it SCCM?</strong> No. Is it enough for 90% of environments under 500 nodes? Absolutely. 💪</p>
+
+<hr />
+
+<h2 id="-e31-configuration-baselines--drift-management">📏 E31: Configuration Baselines &amp; Drift Management</h2>
+
+<p>If E30 is about <em>“are my machines patched?”</em>, E31 is about <em>“are my machines configured correctly?”</em></p>
+
+<p>Think Group Policy auditing, but vendor-agnostic and with actual drift detection.</p>
+
+<h3 id="the-concept">The Concept</h3>
+
+<p>You define a <strong>baseline</strong> — a collection of rules that describe how a machine <em>should</em> be configured. Things like:</p>
+
+<ul>
+  <li>🔒 Password policy: minimum 12 characters</li>
+  <li>🛡️ Windows Firewall: enabled on all profiles</li>
+  <li>🚫 Guest account: disabled</li>
+  <li>💻 RDP: Network Level Authentication required</li>
+</ul>
+
+<p>Then you assign that baseline to nodes or groups. Octofleet evaluates the rules against inventory data and tells you who’s compliant and who’s drifting.</p>
+
+<h3 id="phase-1-the-engine">Phase 1: The Engine</h3>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">config_baselines</code> — Named baselines (e.g., “Windows Server 2022 Hardening”)</li>
+  <li><code class="language-plaintext highlighter-rouge">config_baseline_rules</code> — Individual rules with expected values and evaluation logic</li>
+  <li><code class="language-plaintext highlighter-rouge">config_baseline_assignments</code> — Which nodes/groups get which baselines</li>
+  <li><code class="language-plaintext highlighter-rouge">config_baseline_evaluations</code> — Results from the last evaluation run</li>
+  <li><code class="language-plaintext highlighter-rouge">config_drift_events</code> — Timeline of when drift was detected (and resolved)</li>
+</ul>
+
+<p>The evaluation engine runs server-side against inventory data that agents already collect. No extra agent configuration needed.</p>
+
+<h3 id="phase-2-cis-benchmarks--auto-remediation">Phase 2: CIS Benchmarks &amp; Auto-Remediation</h3>
+
+<p>This is where it gets <em>really</em> cool. We built two CIS benchmark templates out of the box:</p>
+
+<p><strong>Windows Server 2022/2025 L1</strong> (9 rules):</p>
+<ul>
+  <li>Password history, max age, min length, complexity</li>
+  <li>Account lockout threshold and duration</li>
+  <li>Windows Firewall profiles</li>
+  <li>Remote Desktop NLA</li>
+</ul>
+
+<p><strong>Windows 11 Enterprise L1</strong> (6 rules):</p>
+<ul>
+  <li>UAC enforcement</li>
+  <li>Windows Defender real-time protection</li>
+  <li>BitLocker drive encryption</li>
+  <li>Audit policy configuration</li>
+</ul>
+
+<p>Each rule has an evaluation type (<code class="language-plaintext highlighter-rouge">registry</code>, <code class="language-plaintext highlighter-rouge">policy</code>, <code class="language-plaintext highlighter-rouge">service</code>, <code class="language-plaintext highlighter-rouge">feature</code>) and many come with <strong>auto-remediation scripts</strong>. Click “Remediate” and Octofleet generates the appropriate PowerShell command:</p>
+
+<div class="language-powershell highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># For non-Server SKUs (Win10/11):</span><span class="w">
+</span><span class="kr">try</span><span class="w"> </span><span class="p">{</span><span class="w"> 
+    </span><span class="n">Install-WindowsFeature</span><span class="w"> </span><span class="nx">Windows-Defender</span><span class="w"> </span><span class="nt">-IncludeManagementTools</span><span class="w"> </span><span class="nt">-ErrorAction</span><span class="w"> </span><span class="nx">Stop</span><span class="w"> 
+</span><span class="p">}</span><span class="w"> </span><span class="kr">catch</span><span class="w"> </span><span class="p">{</span><span class="w"> 
+    </span><span class="n">Add-WindowsCapability</span><span class="w"> </span><span class="nt">-Online</span><span class="w"> </span><span class="nt">-Name</span><span class="w"> </span><span class="s1">'Microsoft.Windows.Defender~~~~'</span><span class="w"> </span><span class="nt">-ErrorAction</span><span class="w"> </span><span class="nx">Stop</span><span class="w"> 
+</span><span class="p">}</span><span class="w">
+</span></code></pre></div></div>
+
+<p>That <code class="language-plaintext highlighter-rouge">try/catch</code> fallback? Yeah, that’s because <code class="language-plaintext highlighter-rouge">Install-WindowsFeature</code> only exists on Server editions. Spent a fun hour debugging why remediation worked on HYPERV02 but crashed on desktop machines. The joys of cross-SKU PowerShell. 🙃</p>
+
+<hr />
+
+<h2 id="-the-mega-dropdown-navigation">🧭 The Mega Dropdown Navigation</h2>
+
+<p>The old navbar had seven top-level items and a secondary tab bar on the Security page. It was fine when we had 15 pages. We now have <strong>40+</strong>. Something had to give.</p>
+
+<p>Enter the <strong>mega dropdown:</strong></p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>┌─────────────────────────────────────────────┐
+│  🔒 Security                                │
+├─────────────────┬───────────────────────────┤
+│  Monitoring      │  Compliance               │
+│  ────────────── │  ──────────────────────── │
+│  📊 Dashboard    │  📏 Baselines              │
+│  🔍 Findings     │  📋 CIS Benchmarks         │
+│  📡 Events       │  🔄 Drift Events           │
+│  📁 File Audit   │  🛡️ Posture                │
+│  🧠 Behavior     │  💊 Remediation            │
+│  👁️ Activity     │  ⚖️ Retention              │
+│  📦 Evidence     │  🎯 Policies               │
+└─────────────────┴───────────────────────────┘
+</code></pre></div></div>
+
+<p>Two columns. Section headers. 14 items organized by function. Persistent context — the dropdown highlights which section you’re currently in.</p>
+
+<p>The navbar now has six dropdowns: <strong>Fleet</strong> (emerald), <strong>Software</strong> (blue), <strong>Infra</strong> (amber), <strong>Security</strong> (red, 2-column mega), <strong>Ops</strong> (cyan), and <strong>Admin</strong> (purple). Each with its own color identity so you always know where you are.</p>
+
+<p>Goodbye, tab bar. You served us well. 👋</p>
+
+<hr />
+
+<h2 id="-the-job-system-bug-that-wasnt-a-bug">🔧 The Job System Bug That Wasn’t a Bug</h2>
+
+<p>This one’s a good story.</p>
+
+<p>Users reported that jobs showed “device” instead of the actual hostname in the jobs list. Also, some jobs were stuck at 0/0 instances. Classic.</p>
+
+<p><strong>Round 1:</strong> I added a <code class="language-plaintext highlighter-rouge">LEFT JOIN nodes</code> to resolve hostnames. Committed. Deployed. Still showing “device.”</p>
+
+<p><strong>Round 2:</strong> Turns out FastAPI has a <em>last-registered-wins</em> behavior for routes. The <code class="language-plaintext highlighter-rouge">routers/jobs.py</code> file was overriding the endpoint in <code class="language-plaintext highlighter-rouge">main.py</code>. My fix was in <code class="language-plaintext highlighter-rouge">main.py</code>. The wrong file. 🤦</p>
+
+<p><strong>Round 3:</strong> Fixed <code class="language-plaintext highlighter-rouge">routers/jobs.py</code> with the proper JOIN. Now hostnames show up. But wait — <em>why are jobs stuck at 0/0 instances?</em></p>
+
+<p><strong>Round 4:</strong> The <code class="language-plaintext highlighter-rouge">create_job()</code> function in <code class="language-plaintext highlighter-rouge">routers/jobs.py</code> was inserting into the <code class="language-plaintext highlighter-rouge">jobs</code> table… but <strong>never creating <code class="language-plaintext highlighter-rouge">job_instances</code></strong>. Jobs existed in the database, but agents had nothing to pick up. It’s like placing an order at a restaurant but nobody sending it to the kitchen.</p>
+
+<p><strong>Round 5:</strong> Fixed instance creation. Jobs now show <code class="language-plaintext highlighter-rouge">instances: 1</code>. But agents <em>still</em> aren’t executing them?!</p>
+
+<p><strong>Round 6:</strong> The agent polls as <code class="language-plaintext highlighter-rouge">win-baltasa</code>, which resolves to <code class="language-plaintext highlighter-rouge">BALTASA</code>. But <code class="language-plaintext highlighter-rouge">job_instances.node_id</code> stores UUIDs like <code class="language-plaintext highlighter-rouge">d7cc6f42-735a-409c-...</code>. The query was comparing apples to UUIDs. Added a node lookup step that resolves hostname → UUID before querying.</p>
+
+<p>Six rounds. One “simple” feature. Welcome to distributed systems.</p>
+
+<p>Jobs now show actual hostnames, create proper instances, and agents actually pick them up. What a concept. 🎪</p>
+
+<hr />
+
+<h2 id="-self-updating-agents">🤖 Self-Updating Agents</h2>
+
+<p>Speaking of agents — v0.6.0 includes the <code class="language-plaintext highlighter-rouge">PatchScanner</code> and <code class="language-plaintext highlighter-rouge">PostureCollector</code>, so all nodes needed an update. The auto-updater checks GitHub releases on startup, downloads the ZIP, extracts, and restarts itself.</p>
+
+<p><strong>The catch:</strong> When running as a Windows Service, the agent can’t cleanly restart itself (you can’t kill the process that’s killing the process). In interactive/PowerShell mode? Works beautifully. As a service? The restart script spawns but the timing is… unpredictable.</p>
+
+<p>Current rollout status:</p>
+<ul>
+  <li>✅ DESKTOP-B4GCTCV — self-updated to v0.6.0</li>
+  <li>✅ BALTASA — manual PowerShell restart → auto-updated</li>
+  <li>✅ HYPERV02 — updated via restart job</li>
+  <li>🔄 SCVMM, SQLSERVER1 — in progress</li>
+</ul>
+
+<p>For the remaining two, a quick <code class="language-plaintext highlighter-rouge">Restart-Service OctofleetNodeAgent</code> on the box does the trick. Not elegant, but it works.</p>
+
+<hr />
+
+<h2 id="️-hardware-fleet-dashboard">🖥️ Hardware Fleet Dashboard</h2>
+
+<p>New page alert! <code class="language-plaintext highlighter-rouge">/fleet/hardware</code> now shows a fleet-wide hardware overview:</p>
+
+<ul>
+  <li><strong>📦 Total Storage:</strong> 12.44 TB across all nodes</li>
+  <li><strong>💽 Disk Health:</strong> 5 healthy, 4 unknown (virtual disks don’t report SMART)</li>
+  <li><strong>🧮 CPU Breakdown:</strong> AMD Ryzen 9800X3D, Intel i7-13700, i9-13900K, i7-8550U</li>
+  <li><strong>⚠️ Issues:</strong> Auto-detects drives above 90% capacity</li>
+</ul>
+
+<p>All data pulled from the <code class="language-plaintext highlighter-rouge">hardware_current</code> table that agents populate automatically. Zero configuration required.</p>
+
+<hr />
+
+<h2 id="-the-remediation-engine-saga">🩹 The Remediation Engine Saga</h2>
+
+<p>The vulnerability remediation pipeline got <em>a lot</em> of love this release. Here’s a highlight reel of bugs found and squashed:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Bug</th>
+      <th>Root Cause</th>
+      <th>Fix</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Remediation jobs fail to create</td>
+      <td><code class="language-plaintext highlighter-rouge">node_id</code> inserted as <code class="language-plaintext highlighter-rouge">text</code>, column is <code class="language-plaintext highlighter-rouge">uuid</code></td>
+      <td>Cast to <code class="language-plaintext highlighter-rouge">::uuid</code></td>
+    </tr>
+    <tr>
+      <td>Agent never picks up jobs</td>
+      <td>Status filter only matched <code class="language-plaintext highlighter-rouge">approved</code>, engine creates <code class="language-plaintext highlighter-rouge">pending</code></td>
+      <td><code class="language-plaintext highlighter-rouge">IN ('pending', 'approved')</code></td>
+    </tr>
+    <tr>
+      <td>Dashboard shows wrong counts</td>
+      <td>API returned <code class="language-plaintext highlighter-rouge">completed</code>, frontend expected <code class="language-plaintext highlighter-rouge">success</code></td>
+      <td>Return both key formats</td>
+    </tr>
+    <tr>
+      <td>SSE stream crashes</td>
+      <td><code class="language-plaintext highlighter-rouge">json.dumps()</code> on raw UUID objects</td>
+      <td><code class="language-plaintext highlighter-rouge">default=str</code> serializer</td>
+    </tr>
+    <tr>
+      <td>500 duplicate jobs</td>
+      <td>Double-click on “Remediate” button</td>
+      <td>Cleaned up + added debounce</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">winget</code> returns exit code 1</td>
+      <td>“No upgrade available” is technically exit 1</td>
+      <td>Treat as success</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>After remediation succeeds, vulnerabilities are now <strong>automatically marked as fixed</strong> in <code class="language-plaintext highlighter-rouge">node_vulnerabilities</code>. The vulnerability dashboard filters these out, so your numbers actually go down when you fix things. Revolutionary, I know. 📉</p>
+
+<hr />
+
+<h2 id="-by-the-numbers">📊 By The Numbers</h2>
+
+<p>Since v0.5.6 (5 days ago):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Count</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Commits</td>
+      <td>50+</td>
+    </tr>
+    <tr>
+      <td>New API endpoints</td>
+      <td>40+</td>
+    </tr>
+    <tr>
+      <td>New DB tables</td>
+      <td>10</td>
+    </tr>
+    <tr>
+      <td>Files changed</td>
+      <td>100+</td>
+    </tr>
+    <tr>
+      <td>New frontend pages</td>
+      <td>8</td>
+    </tr>
+    <tr>
+      <td>E2E tests passing</td>
+      <td>41/44</td>
+    </tr>
+    <tr>
+      <td>Dark mode pages</td>
+      <td>9/9 ✅</td>
+    </tr>
+    <tr>
+      <td>Bugs squashed</td>
+      <td>~20</td>
+    </tr>
+    <tr>
+      <td>Coffee consumed</td>
+      <td>☕☕☕☕☕</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr />
+
+<h2 id="whats-next">What’s Next?</h2>
+
+<p>The roadmap still has plenty of meat on it:</p>
+
+<ul>
+  <li><strong>E33 — Software Metering &amp; License Tracking</strong> (P2)</li>
+  <li><strong>E34 — Network Discovery &amp; Topology</strong> (P2)</li>
+  <li><strong>E35 — Enterprise Reporting Suite</strong> (P3)</li>
+  <li>Agent registry inventory for CIS registry rule evaluation</li>
+  <li>Build agent v0.6.0 binary via CI (currently requires Windows + dotnet publish)</li>
+</ul>
+
+<p>Oh, and <code class="language-plaintext highlighter-rouge">main.py</code> is still 11,500 lines. That number only goes in one direction around here, and it’s not the direction I’d like. But that’s a problem for future me.</p>
+
+<hr />
+
+<p>The full release is tagged as <a href="https://github.com/BenediktSchackenberg/octofleet/releases/tag/v0.6.0">v0.6.0 on GitHub</a>. Star the repo if you’re into this kind of thing. Or don’t. I’m not your dad. 🐙</p>
+
+<p><em>— Benedikt</em></p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>
