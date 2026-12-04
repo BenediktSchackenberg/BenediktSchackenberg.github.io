@@ -1,4 +1,63 @@
-<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" ><generator uri="https://jekyllrb.com/" version="3.10.0">Jekyll</generator><link href="https://schackenberg.com/feed.xml" rel="self" type="application/atom+xml" /><link href="https://schackenberg.com/" rel="alternate" type="text/html" /><updated>2026-08-06T21:24:24+02:00</updated><id>https://schackenberg.com/feed.xml</id><title type="html">Benedikt Schackenberg</title><subtitle>Software Engineer · Database Architect · Building tools that make IT operations easier.</subtitle><author><name>Benedikt Schackenberg</name></author><entry><title type="html">One Login Bug, One Deployment Trap, One Better DBA Dash WebView</title><link href="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html" rel="alternate" type="text/html" title="One Login Bug, One Deployment Trap, One Better DBA Dash WebView" /><published>2026-08-06T00:00:00+02:00</published><updated>2026-08-06T00:00:00+02:00</updated><id>https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes</id><content type="html" xml:base="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html"><![CDATA[<p>Today started with a bug report and ended with a release. That is my favourite kind of day.</p>
+<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" ><generator uri="https://jekyllrb.com/" version="3.10.0">Jekyll</generator><link href="https://schackenberg.com/feed.xml" rel="self" type="application/atom+xml" /><link href="https://schackenberg.com/" rel="alternate" type="text/html" /><updated>2026-12-04T21:11:44+01:00</updated><id>https://schackenberg.com/feed.xml</id><title type="html">Benedikt Schackenberg</title><subtitle>Software Engineer · Database Architect · Building tools that make IT operations easier.</subtitle><author><name>Benedikt Schackenberg</name></author><entry><title type="html">Octofleet after the feature rush</title><link href="https://schackenberg.com/2026/12/04/octofleet-after-the-feature-rush.html" rel="alternate" type="text/html" title="Octofleet after the feature rush" /><published>2026-12-04T00:00:00+01:00</published><updated>2026-12-04T00:00:00+01:00</updated><id>https://schackenberg.com/2026/12/04/octofleet-after-the-feature-rush</id><content type="html" xml:base="https://schackenberg.com/2026/12/04/octofleet-after-the-feature-rush.html"><![CDATA[<p>I last wrote about Octofleet here in March. Back then I was mostly counting what we had built: inventory, jobs, patching, a query engine, security pages, PXE provisioning. It was exciting, and the feature list kept getting longer.</p>
+
+<p>The months since have been more instructive. Put an agent on a real Windows server and you find out what “runs in the background” costs. Let an update list sit for a few hours and you find out whether “install this KB” means anything after Windows has changed its mind. Put 10,000 nodes in a test database and you learn which queries were only fast because your development database was empty.</p>
+
+<p>Octofleet is now at <a href="https://github.com/BenediktSchackenberg/octofleet/releases/tag/v0.9.4">v0.9.4</a>. Here is where the work went.</p>
+
+<p><img src="/assets/img/octofleet-banner.png" alt="Octofleet banner" /></p>
+
+<h2 id="the-platform-got-wider-then-the-edges-got-sharper">The platform got wider, then the edges got sharper</h2>
+
+<p>The first half of the year gave Octofleet its main workflows: Windows and Linux inventory, remote jobs, patch deployments, vulnerability tracking, configuration baselines, content lifecycle, reporting and the first provisioning flows. In September, provisioning settings moved out of hard-coded addresses and paths. A site can now save its own PXE, API, DNS and storage settings and export the configuration its containers and boot media need. That was groundwork, not a claim that every network and hypervisor is already a one-click install.</p>
+
+<p>The work after that was less photogenic and more valuable. We fixed pages that looked complete but sent the wrong HTTP method, database tables that existed in a migration file but were never created on a fresh install, and a Windows MSI that failed with error 1603 on a clean Windows 11 machine because its custom action asked for .NET 3.5. Those are the bugs that decide whether someone can actually use a feature.</p>
+
+<h2 id="a-windows-agent-should-know-when-to-be-quiet">A Windows agent should know when to be quiet</h2>
+
+<p>An agent that makes a server busy while nobody is looking is doing its job badly. On two Windows Server 2025 machines, the old combination of agent polling, EventLog reads and WMI activity took roughly 13–14% of a four-core machine during a ten-minute measurement.</p>
+
+<p>The agent now long-polls for work. Full-rate live data is collected while someone has the live view open; otherwise it sends a smaller set of performance data at a slower interval. New Windows event log entries arrive through subscriptions instead of repeated full reads. The same two-machine test measured roughly 0.3–0.5% for those components after the change. That is a specific lab measurement, not a promise for every machine, but it changed what I expect from the agent.</p>
+
+<p>We also gave its logs proper homes: separate component logs for inventory, jobs, updates, security and remote tools, with warnings and errors visible in the main agent log. When a node behaves strangely, I want to know which part did it without reading one enormous file.</p>
+
+<h2 id="updates-now-explain-what-happened">Updates now explain what happened</h2>
+
+<p>Windows Update does not always hand you a neat KB number. Some updates have only an update ID. Driver classifications are localised. An update that was available at 15:29 may be installed, replaced or no longer offered by 18:26.</p>
+
+<p>Octofleet used to lose some of those updates and could fail a whole installation job with “none of the requested KBs found.” The agent and server now keep the update identity and title, classify drivers without depending on an English category name, search again before installing a stale list, and report an outcome for each requested update: installed, already installed, replaced, no longer offered or failed. The node page shows those outcomes instead of leaving you to infer them from a job status.</p>
+
+<p>We have also been testing against a 10,000-node database. That is test data, not a claim about a production fleet. It exposed expensive fleet update and vulnerability queries, so we changed how the server finds the newest job, reads package findings and updates shared vulnerability counts. The result is a much more useful performance baseline for the next round of work.</p>
+
+<h2 id="security-and-remote-access-met-real-machines">Security and remote access met real machines</h2>
+
+<p>Windows LAPS status is now more than a green label saying a policy exists. Octofleet shows the managed account, whether it is enabled, where the policy came from and recent LAPS errors. Role changes revoke affected sessions instead of waiting for an old token to expire. The security pages have been moving to the same layout and language system as the rest of the console.</p>
+
+<p>Remote screen and shell needed a similar reality check. A session could end on the server while the browser kept waiting, or leave its last frame on screen after it was gone. Some cleanup tasks did not run at all because FastAPI’s application lifespan bypassed older startup handlers. The latest changes wire those tasks into the lifespan, tell the browser why a session closed, and make the Windows screen helper more careful about the user’s desktop session and pipe shutdown.</p>
+
+<p>These fixes came from close review and testing on actual Windows machines. <a href="https://github.com/sabieler">sabieler</a> contributed 19 pull requests that went into v0.9.4 through <a href="https://github.com/BenediktSchackenberg/octofleet/pull/442">#442</a> and <a href="https://github.com/BenediktSchackenberg/octofleet/pull/451">#451</a>. Having someone else find the awkward paths through an installer or a remote session has been good for the project.</p>
+
+<h2 id="shipping-is-part-of-the-product">Shipping is part of the product</h2>
+
+<p>The Windows agent now has a ZIP containing signed executables for script installations and a signed MSI for GPO, Intune and ConfigMgr. The MSI owns its upgrades; script-installed agents can take updates from the Octofleet server, with GitHub as a fallback. Linux has an installer and a server-first update path, but native <code class="language-plaintext highlighter-rouge">.deb</code> and <code class="language-plaintext highlighter-rouge">.rpm</code> packages are still on the list.</p>
+
+<p>For v0.9.4 I built the Windows service, screen helper, MSI and server images locally, signed the Windows files with my Certum certificate, and checked their timestamps and SHA-256 digests before publishing. The integration was tested with 829 backend unit tests and 733 API tests. GitHub Actions currently fails before its jobs start because of a billing restriction, so I am not calling these artifacts CI-built. The <a href="https://github.com/BenediktSchackenberg/octofleet/releases/tag/v0.9.4">release</a> includes the packages, checksums and build details.</p>
+
+<h2 id="where-we-stand">Where we stand</h2>
+
+<p>Octofleet is a self-hosted Windows and Linux management platform with real inventory, updates, jobs, security views, remote tools and provisioning workflows. It is also pre-1.0 software. A fresh-machine MSI installation and physical PXE deployment were not repeated as part of the v0.9.4 release build. Multi-site provisioning and some enterprise workflows are still open. I would rather say that plainly than call a long feature list “finished.”</p>
+
+<p>The next work I want to see is practical:</p>
+
+<ol>
+  <li><strong>Get automated checks running again and keep testing on real machines.</strong> Local builds have been a useful fallback. They should not be the only release path.</li>
+  <li><strong>Finish the agent packaging story.</strong> The <a href="https://github.com/BenediktSchackenberg/octofleet/issues/332">package proposal</a> still needs Linux packages; <a href="https://github.com/BenediktSchackenberg/octofleet/issues/333">Linux remediation</a> needs approval and exact-version apt/dnf installs tested end to end.</li>
+  <li><strong>Close the provisioning gaps.</strong> The <a href="https://github.com/BenediktSchackenberg/octofleet/issues/65">PXE epic</a>, <a href="https://github.com/BenediktSchackenberg/octofleet/issues/73">driver bundles</a> and <a href="https://github.com/BenediktSchackenberg/octofleet/issues/107">smart proxy</a> are separate pieces of making deployment work across more than one lab network.</li>
+  <li><strong>Keep the interface honest.</strong> More pages need consistent language, clear empty states and errors that tell an operator what to do next.</li>
+</ol>
+
+<p>There are no dates attached to that list. The order will keep changing as people try Octofleet and report where it hurts.</p>
+
+<p>If you are running it, I would like to hear what breaks first in your environment. Start with the <a href="https://github.com/BenediktSchackenberg/octofleet">README</a>, grab the <a href="https://github.com/BenediktSchackenberg/octofleet/releases/latest">latest release</a>, and file a specific <a href="https://github.com/BenediktSchackenberg/octofleet/issues">issue</a> when something does not behave as the docs say. Those reports have done more for Octofleet than another row of feature badges ever could.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="octofleet" /><category term="open-source" /><category term="endpoint-management" /><category term="windows" /><category term="linux" /><category term="devops" /><summary type="html"><![CDATA[I last wrote about Octofleet here in March. Back then I was mostly counting what we had built: inventory, jobs, patching, a query engine, security pages, PXE provisioning. It was exciting, and the feature list kept getting longer.]]></summary></entry><entry><title type="html">One Login Bug, One Deployment Trap, One Better DBA Dash WebView</title><link href="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html" rel="alternate" type="text/html" title="One Login Bug, One Deployment Trap, One Better DBA Dash WebView" /><published>2026-08-06T00:00:00+01:00</published><updated>2026-08-06T00:00:00+01:00</updated><id>https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes</id><content type="html" xml:base="https://schackenberg.com/2026/08/06/dba-dash-webview-ldap-iis-fixes.html"><![CDATA[<p>Today started with a bug report and ended with a release. That is my favourite kind of day.</p>
 
 <p>The work was all in <a href="https://github.com/BenediktSchackenberg/dbadashwebview">DBA Dash WebView</a>, the browser-based companion I build for the excellent <a href="https://dbadash.com">DBA Dash</a> SQL Server monitoring platform. Neither issue involved a flashy new dashboard. Both were about something more important: making the application behave properly outside my own lab.</p>
 
@@ -106,7 +165,7 @@
 
 <hr />
 
-<p><strong>DBA Dash WebView:</strong> <a href="https://github.com/BenediktSchackenberg/dbadashwebview">GitHub</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4">v0.2.4</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/96">Issue #96</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/97">Issue #97</a></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="dba-dash" /><category term="active-directory" /><category term="ldap" /><category term="iis" /><category term="dotnet" /><category term="open-source" /><summary type="html"><![CDATA[Today started with a bug report and ended with a release. That is my favourite kind of day.]]></summary></entry><entry><title type="html">Kerberos and SPNEGO: Windows SSO for an External Identity Provider</title><link href="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html" rel="alternate" type="text/html" title="Kerberos and SPNEGO: Windows SSO for an External Identity Provider" /><published>2026-07-19T00:00:00+02:00</published><updated>2026-07-19T00:00:00+02:00</updated><id>https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider</id><content type="html" xml:base="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html"><![CDATA[<p>A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.</p>
+<p><strong>DBA Dash WebView:</strong> <a href="https://github.com/BenediktSchackenberg/dbadashwebview">GitHub</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/releases/tag/v0.2.4">v0.2.4</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/96">Issue #96</a> · <a href="https://github.com/BenediktSchackenberg/dbadashwebview/issues/97">Issue #97</a></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="dba-dash" /><category term="active-directory" /><category term="ldap" /><category term="iis" /><category term="dotnet" /><category term="open-source" /><summary type="html"><![CDATA[Today started with a bug report and ended with a release. That is my favourite kind of day.]]></summary></entry><entry><title type="html">Kerberos and SPNEGO: Windows SSO for an External Identity Provider</title><link href="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html" rel="alternate" type="text/html" title="Kerberos and SPNEGO: Windows SSO for an External Identity Provider" /><published>2026-07-19T00:00:00+01:00</published><updated>2026-07-19T00:00:00+01:00</updated><id>https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider</id><content type="html" xml:base="https://schackenberg.com/2026/07/19/kerberos-spnego-sso-external-identity-provider.html"><![CDATA[<p>A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.</p>
 
 <p>In this case, the task was to connect an on-premises Active Directory to an external identity provider. The difficult part was not Single Sign-on itself, but maintaining a clean boundary between the internal network and the external service. The identity provider needed to identify a domain user securely without receiving the user’s password and without requiring a direct connection to the internal domain controllers.</p>
 
@@ -212,7 +271,7 @@
 
 <p>The underlying technology is well established, but the details determine whether the integration remains reliable. A unique SPN, a tightly restricted service account, modern encryption, and a controlled keytab rotation process are the essential pieces.</p>
 
-<p>With those pieces in place, an external identity provider can use an existing Windows sign-in without collecting user passwords or connecting directly to internal domain controllers. The Windows client obtains the Kerberos ticket from the domain where it is already authenticated and passes that ticket to the service. That is the foundation of the intended Single Sign-on experience.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="kerberos" /><category term="spnego" /><category term="active-directory" /><category term="sso" /><category term="identity" /><category term="security" /><summary type="html"><![CDATA[A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.]]></summary></entry><entry><title type="html">The IT-Gruffalo: Write Code Like It Has To Live for 30 Years</title><link href="https://schackenberg.com/2026/05/29/the-it-gruffalo.html" rel="alternate" type="text/html" title="The IT-Gruffalo: Write Code Like It Has To Live for 30 Years" /><published>2026-05-29T00:00:00+02:00</published><updated>2026-05-29T00:00:00+02:00</updated><id>https://schackenberg.com/2026/05/29/the-it-gruffalo</id><content type="html" xml:base="https://schackenberg.com/2026/05/29/the-it-gruffalo.html"><![CDATA[<p>There is an application I sometimes have to think about that was written in 1996. Visual Basic on one side, a bit of Gupta/Centura on the other, a stored procedure that nobody has touched since the Spice Girls were charting. It still runs. It still bills customers. And every few months, somebody opens a ticket against it and the entire room goes quiet, because the last person who actually understood the data flow retired in 2014.</p>
+<p>With those pieces in place, an external identity provider can use an existing Windows sign-in without collecting user passwords or connecting directly to internal domain controllers. The Windows client obtains the Kerberos ticket from the domain where it is already authenticated and passes that ticket to the service. That is the foundation of the intended Single Sign-on experience.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="kerberos" /><category term="spnego" /><category term="active-directory" /><category term="sso" /><category term="identity" /><category term="security" /><summary type="html"><![CDATA[A user signs in to their Windows workstation in the morning. Later, they open a connected application in the browser and should not have to enter their password again. Kerberos makes it possible to reuse the existing Windows domain sign-in for this purpose.]]></summary></entry><entry><title type="html">The IT-Gruffalo: Write Code Like It Has To Live for 30 Years</title><link href="https://schackenberg.com/2026/05/29/the-it-gruffalo.html" rel="alternate" type="text/html" title="The IT-Gruffalo: Write Code Like It Has To Live for 30 Years" /><published>2026-05-29T00:00:00+01:00</published><updated>2026-05-29T00:00:00+01:00</updated><id>https://schackenberg.com/2026/05/29/the-it-gruffalo</id><content type="html" xml:base="https://schackenberg.com/2026/05/29/the-it-gruffalo.html"><![CDATA[<p>There is an application I sometimes have to think about that was written in 1996. Visual Basic on one side, a bit of Gupta/Centura on the other, a stored procedure that nobody has touched since the Spice Girls were charting. It still runs. It still bills customers. And every few months, somebody opens a ticket against it and the entire room goes quiet, because the last person who actually understood the data flow retired in 2014.</p>
 
 <p>This is not a story about 1996 being a bad year for software. It wasn’t. The tools were fine. VB was a reasonable choice. Gupta was a reasonable choice. People shipped real systems with them and got paid for it, and a lot of those systems are still earning their keep.</p>
 
@@ -344,7 +403,7 @@
 
 <p>Because the stranger is coming. They always do. And if you do the boring work now, the worst they’ll find is some honest old code. If you don’t, they’ll find a Gruffalo.</p>
 
-<p>And nobody wants to meet the Gruffalo on a Monday morning.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="software-engineering" /><category term="legacy" /><category term="deployment" /><category term="security" /><category term="opinion" /><category term="dba" /><summary type="html"><![CDATA[There is an application I sometimes have to think about that was written in 1996. Visual Basic on one side, a bit of Gupta/Centura on the other, a stored procedure that nobody has touched since the Spice Girls were charting. It still runs. It still bills customers. And every few months, somebody opens a ticket against it and the entire room goes quiet, because the last person who actually understood the data flow retired in 2014.]]></summary></entry><entry><title type="html">Why I keep deleting half my stack and going back to Postgres</title><link href="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html" rel="alternate" type="text/html" title="Why I keep deleting half my stack and going back to Postgres" /><published>2026-05-16T00:00:00+02:00</published><updated>2026-05-16T00:00:00+02:00</updated><id>https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything</id><content type="html" xml:base="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html"><![CDATA[<p>I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.</p>
+<p>And nobody wants to meet the Gruffalo on a Monday morning.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="software-engineering" /><category term="legacy" /><category term="deployment" /><category term="security" /><category term="opinion" /><category term="dba" /><summary type="html"><![CDATA[There is an application I sometimes have to think about that was written in 1996. Visual Basic on one side, a bit of Gupta/Centura on the other, a stored procedure that nobody has touched since the Spice Girls were charting. It still runs. It still bills customers. And every few months, somebody opens a ticket against it and the entire room goes quiet, because the last person who actually understood the data flow retired in 2014.]]></summary></entry><entry><title type="html">Why I keep deleting half my stack and going back to Postgres</title><link href="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html" rel="alternate" type="text/html" title="Why I keep deleting half my stack and going back to Postgres" /><published>2026-05-16T00:00:00+01:00</published><updated>2026-05-16T00:00:00+01:00</updated><id>https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything</id><content type="html" xml:base="https://schackenberg.com/2026/05/16/postgres-can-do-almost-everything.html"><![CDATA[<p>I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.</p>
 
 <p>Every one of those extra boxes is a subscription, a deployment, a backup story, a monitoring dashboard, an upgrade window, and a 2 a.m. incident waiting to happen. And in maybe 80% of the cases I see, every single one of them could just be Postgres.</p>
 
@@ -543,7 +602,7 @@
 
 <hr />
 
-<p><em>I work with databases for a living — mostly SQL Server in operations work, Postgres in product work. If you’ve got a stack you’re trying to simplify (or a Postgres performance problem that’s haunting you), I’m easy to find on <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="postgresql" /><category term="databases" /><category term="architecture" /><category term="backend" /><category term="dba" /><summary type="html"><![CDATA[I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.]]></summary></entry><entry><title type="html">Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work</title><link href="https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022.html" rel="alternate" type="text/html" title="Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work" /><published>2026-04-29T00:00:00+02:00</published><updated>2026-04-29T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022</id><content type="html" xml:base="https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022.html"><![CDATA[<p>In classic Always On Availability Groups, user databases are replicated — but many instance-level objects are not. Logins, SQL Agent jobs, linked servers, Database Mail configuration: all of these live in <code class="language-plaintext highlighter-rouge">master</code> or <code class="language-plaintext highlighter-rouge">msdb</code> at the instance level, outside the AG’s replication scope. In practice, this gap tends to surface at the worst possible moment — during a failover or a DR test, when the database is online but something that depends on those objects isn’t working.</p>
+<p><em>I work with databases for a living — mostly SQL Server in operations work, Postgres in product work. If you’ve got a stack you’re trying to simplify (or a Postgres performance problem that’s haunting you), I’m easy to find on <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="postgresql" /><category term="databases" /><category term="architecture" /><category term="backend" /><category term="dba" /><summary type="html"><![CDATA[I have a recurring conversation. Someone shows me an architecture diagram — a clean little web app, three or four engineers behind it — and there’s a Redis instance for caching, a separate queue (RabbitMQ or SQS), Elasticsearch for a single search box, a vector DB for the “AI feature” the founder promised, and somewhere in the middle, Postgres, doing the actual work.]]></summary></entry><entry><title type="html">Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work</title><link href="https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022.html" rel="alternate" type="text/html" title="Contained Availability Groups in SQL Server 2022: Reducing Failover Drift and Manual Sync Work" /><published>2026-04-29T00:00:00+01:00</published><updated>2026-04-29T00:00:00+01:00</updated><id>https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022</id><content type="html" xml:base="https://schackenberg.com/2026/04/29/contained-availability-groups-sql-server-2022.html"><![CDATA[<p>In classic Always On Availability Groups, user databases are replicated — but many instance-level objects are not. Logins, SQL Agent jobs, linked servers, Database Mail configuration: all of these live in <code class="language-plaintext highlighter-rouge">master</code> or <code class="language-plaintext highlighter-rouge">msdb</code> at the instance level, outside the AG’s replication scope. In practice, this gap tends to surface at the worst possible moment — during a failover or a DR test, when the database is online but something that depends on those objects isn’t working.</p>
 
 <p>The standard approach has been to keep those objects in sync manually: scripts, scheduled jobs, documentation that someone eventually stops updating. It works until it doesn’t.</p>
 
@@ -693,7 +752,7 @@
 
 <hr />
 
-<p><em>I work as a database architect and consultant across logistics, banking, and healthcare environments — AlwaysOn clusters are a recurring topic. Feedback or questions: <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="high-availability" /><category term="dba" /><category term="always-on" /><category term="sql-server-2022" /><summary type="html"><![CDATA[In classic Always On Availability Groups, user databases are replicated — but many instance-level objects are not. Logins, SQL Agent jobs, linked servers, Database Mail configuration: all of these live in master or msdb at the instance level, outside the AG’s replication scope. In practice, this gap tends to surface at the worst possible moment — during a failover or a DR test, when the database is online but something that depends on those objects isn’t working.]]></summary></entry><entry><title type="html">NemoClaw: NVIDIA’s Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It</title><link href="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html" rel="alternate" type="text/html" title="NemoClaw: NVIDIA’s Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It" /><published>2026-04-14T00:00:00+02:00</published><updated>2026-04-14T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/14/contributing-to-nemoclaw</id><content type="html" xml:base="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html"><![CDATA[<p>There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called <code class="language-plaintext highlighter-rouge">tool_policy</code> doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.</p>
+<p><em>I work as a database architect and consultant across logistics, banking, and healthcare environments — AlwaysOn clusters are a recurring topic. Feedback or questions: <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a>.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="high-availability" /><category term="dba" /><category term="always-on" /><category term="sql-server-2022" /><summary type="html"><![CDATA[In classic Always On Availability Groups, user databases are replicated — but many instance-level objects are not. Logins, SQL Agent jobs, linked servers, Database Mail configuration: all of these live in master or msdb at the instance level, outside the AG’s replication scope. In practice, this gap tends to surface at the worst possible moment — during a failover or a DR test, when the database is online but something that depends on those objects isn’t working.]]></summary></entry><entry><title type="html">NemoClaw: NVIDIA’s Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It</title><link href="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html" rel="alternate" type="text/html" title="NemoClaw: NVIDIA’s Open-Source Stack for Safer AI Agents — and Why I Keep Contributing to It" /><published>2026-04-14T00:00:00+01:00</published><updated>2026-04-14T00:00:00+01:00</updated><id>https://schackenberg.com/2026/04/14/contributing-to-nemoclaw</id><content type="html" xml:base="https://schackenberg.com/2026/04/14/contributing-to-nemoclaw.html"><![CDATA[<p>There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called <code class="language-plaintext highlighter-rouge">tool_policy</code> doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.</p>
 
 <p>That’s NemoClaw. And I kind of love it.</p>
 
@@ -790,7 +849,7 @@
 
 <p>If you’re interested in AI agent security, sandboxing, or just want to contribute to something that actually runs NVIDIA inference workloads in production — take a look at <a href="https://github.com/NVIDIA/NemoClaw">github.com/NVIDIA/NemoClaw</a>. The maintainers are responsive, the reviews are thorough, and there are always open issues that need someone to pick them up.</p>
 
-<p>Just don’t put <code class="language-plaintext highlighter-rouge">tool_policy</code> in your YAML.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="nemoclaw" /><category term="nvidia" /><category term="open-source" /><category term="ai-safety" /><category term="sandbox" /><category term="contributing" /><category term="security" /><summary type="html"><![CDATA[There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called tool_policy doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.]]></summary></entry><entry><title type="html">Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices</title><link href="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html" rel="alternate" type="text/html" title="Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices" /><published>2026-04-05T00:00:00+02:00</published><updated>2026-04-05T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide</id><content type="html" xml:base="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html"><![CDATA[<p>SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.</p>
+<p>Just don’t put <code class="language-plaintext highlighter-rouge">tool_policy</code> in your YAML.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="nemoclaw" /><category term="nvidia" /><category term="open-source" /><category term="ai-safety" /><category term="sandbox" /><category term="contributing" /><category term="security" /><summary type="html"><![CDATA[There’s a specific kind of Saturday afternoon that goes like this: you open your laptop, tell yourself you’ll just “quickly check one PR”, and three hours later you’re neck-deep in Rust serde internals because a field called tool_policy doesn’t exist in OpenShell’s schema and you’ve just found out the hard way.]]></summary></entry><entry><title type="html">Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices</title><link href="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html" rel="alternate" type="text/html" title="Upgrading to SQL Server 2022: Paths, Pitfalls, and Best Practices" /><published>2026-04-05T00:00:00+01:00</published><updated>2026-04-05T00:00:00+01:00</updated><id>https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide</id><content type="html" xml:base="https://schackenberg.com/2026/04/05/sql-server-2022-upgrade-guide.html"><![CDATA[<p>SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.</p>
 
 <p>This post covers what you need to know: supported upgrade paths, the three main methods, Always On rolling upgrades, and what to check before you touch anything in production.</p>
 
@@ -1121,7 +1180,7 @@ More on this below.</p>
 
 <hr />
 
-<p><em>Questions or something to add? Open an issue or drop a comment below.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="sql-server-2022" /><category term="upgrade" /><category term="migration" /><category term="dba" /><category term="mssql" /><category term="always-on" /><category term="on-premises" /><summary type="html"><![CDATA[SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.]]></summary></entry><entry><title type="html">When Your AI Assistant Can’t Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change</title><link href="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html" rel="alternate" type="text/html" title="When Your AI Assistant Can’t Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change" /><published>2026-04-01T00:00:00+02:00</published><updated>2026-04-01T00:00:00+02:00</updated><id>https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix</id><content type="html" xml:base="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html"><![CDATA[<p>Today was one of those mornings where everything looks fine until nothing works.</p>
+<p><em>Questions or something to add? Open an issue or drop a comment below.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="sql-server" /><category term="sql-server-2022" /><category term="upgrade" /><category term="migration" /><category term="dba" /><category term="mssql" /><category term="always-on" /><category term="on-premises" /><summary type="html"><![CDATA[SQL Server 2022 (internal version 16.x) is the most feature-rich release Microsoft has shipped in years — better Azure integration, improved Query Store defaults, ledger tables, and performance improvements that actually matter in production. If you’re still running SQL Server 2014, 2016, or 2019, the upgrade is worth doing. The question is how.]]></summary></entry><entry><title type="html">When Your AI Assistant Can’t Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change</title><link href="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html" rel="alternate" type="text/html" title="When Your AI Assistant Can’t Run Shell Commands: Debugging an OpenClaw v2026.3.31 Breaking Change" /><published>2026-04-01T00:00:00+01:00</published><updated>2026-04-01T00:00:00+01:00</updated><id>https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix</id><content type="html" xml:base="https://schackenberg.com/2026/04/01/openclaw-exec-allowlist-fix.html"><![CDATA[<p>Today was one of those mornings where everything looks fine until nothing works.</p>
 
 <p>I was knee-deep in NemoClaw pull request reviews — fixing CodeRabbit feedback, guarding <code class="language-plaintext highlighter-rouge">registry.clearAll()</code> on successful gateway destroys, adding JSDoc coverage — when my AI assistant (Rainer, running on OpenClaw) suddenly stopped being able to run any shell commands.</p>
 
@@ -1220,7 +1279,7 @@ When the main session can’t exec, spawning sub-agents doesn’t help — they 
 
 <hr />
 
-<p><em>Running OpenClaw on a local server and contributing to open source through Discord. If you hit similar issues, check the <a href="https://github.com/openclaw/openclaw/releases">release notes</a> before assuming it’s a config problem on your end.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="openclaw" /><category term="debugging" /><category term="devops" /><category term="ai-assistant" /><category term="configuration" /><category term="open-source" /><summary type="html"><![CDATA[Today was one of those mornings where everything looks fine until nothing works.]]></summary></entry><entry><title type="html">PAMlab: The Day I Fixed Everything That Wasn’t Actually Broken (Until You Tested It)</title><link href="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html" rel="alternate" type="text/html" title="PAMlab: The Day I Fixed Everything That Wasn’t Actually Broken (Until You Tested It)" /><published>2026-03-31T00:00:00+02:00</published><updated>2026-03-31T00:00:00+02:00</updated><id>https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality</id><content type="html" xml:base="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html"><![CDATA[<p>You know that moment when your test suite is green, your README looks great, and then someone actually <em>uses</em> your project and finds that the login endpoint accepts literally any password?</p>
+<p><em>Running OpenClaw on a local server and contributing to open source through Discord. If you hit similar issues, check the <a href="https://github.com/openclaw/openclaw/releases">release notes</a> before assuming it’s a config problem on your end.</em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="openclaw" /><category term="debugging" /><category term="devops" /><category term="ai-assistant" /><category term="configuration" /><category term="open-source" /><summary type="html"><![CDATA[Today was one of those mornings where everything looks fine until nothing works.]]></summary></entry><entry><title type="html">PAMlab: The Day I Fixed Everything That Wasn’t Actually Broken (Until You Tested It)</title><link href="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html" rel="alternate" type="text/html" title="PAMlab: The Day I Fixed Everything That Wasn’t Actually Broken (Until You Tested It)" /><published>2026-03-31T00:00:00+01:00</published><updated>2026-03-31T00:00:00+01:00</updated><id>https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality</id><content type="html" xml:base="https://schackenberg.com/2026/03/31/pamlab-auth-realism-code-quality.html"><![CDATA[<p>You know that moment when your test suite is green, your README looks great, and then someone actually <em>uses</em> your project and finds that the login endpoint accepts literally any password?</p>
 
 <p>Yeah. That was my Monday morning.</p>
 
@@ -1410,287 +1469,4 @@ curl <span class="nt">-s</span> <span class="nt">-X</span> DELETE http://localho
 
 <p><em>PAMlab is open source under Apache 2.0: <a href="https://github.com/BenediktSchackenberg/PAMlab">github.com/BenediktSchackenberg/PAMlab</a></em></p>
 
-<p><em>Previous posts: <a href="/2026/03/26/pamlab-dev-sandbox.html">Introducing PAMlab</a> · <a href="/2026/03/28/pamlab-studio-v2.html">PAMlab Studio V2</a></em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="pamlab" /><category term="pam" /><category term="fudo-pam" /><category term="active-directory" /><category term="matrix42-automation" /><category term="matrix42-esm" /><category term="servicenow" /><category term="jira-service-management" /><category term="bmc-remedy" /><category term="security-automation" /><category term="itsm-integration" /><category term="access-management" /><category term="privileged-access-management" /><category term="webhook-automation" /><category term="pipeline-engine" /><category term="devops" /><category term="open-source" /><summary type="html"><![CDATA[You know that moment when your test suite is green, your README looks great, and then someone actually uses your project and finds that the login endpoint accepts literally any password?]]></summary></entry><entry><title type="html">PAMlab Studio: From ‘It Works On My Machine’ to ‘It Works Everywhere’ 🔧</title><link href="https://schackenberg.com/2026/03/28/pamlab-studio-v2.html" rel="alternate" type="text/html" title="PAMlab Studio: From ‘It Works On My Machine’ to ‘It Works Everywhere’ 🔧" /><published>2026-03-28T00:00:00+02:00</published><updated>2026-03-28T00:00:00+02:00</updated><id>https://schackenberg.com/2026/03/28/pamlab-studio-v2</id><content type="html" xml:base="https://schackenberg.com/2026/03/28/pamlab-studio-v2.html"><![CDATA[<p>Two days ago I <a href="/2026/03/26/pamlab-dev-sandbox.html">released PAMlab</a> — a sandbox with mock APIs for building PAM integration scripts. Three APIs, some PowerShell templates, a basic web UI. Cool, but kind of bare bones.</p>
-
-<p>Today it’s a completely different beast. And the story of how it got there is worth telling, because it touches on something I think most tooling projects get wrong: <strong>the gap between “technically works” and “someone would actually use this.”</strong></p>
-
-<h2 id="the-problem-with-v1">The Problem With V1</h2>
-
-<p>PAMlab v1 had working mock APIs and a code editor. You could write PowerShell, hit Run, and see results. Mission accomplished, right?</p>
-
-<p>Not really. Here’s what happened when I sat down to actually <em>use</em> it:</p>
-
-<ol>
-  <li>I loaded the Onboarding template. It created a user called “Sarah Connor” in the AD mock.</li>
-  <li>I tweaked some params. Ran it again. <strong>409 Conflict</strong> — user already exists.</li>
-  <li>I opened the Emergency Revoke template. It tried to block a Fudo user by ID. The ID was <code class="language-plaintext highlighter-rouge">FROM_STEP_5</code>. <strong>422 — “Valid user_id required.”</strong></li>
-  <li>I clicked the Debug button. Nothing happened. Export? Nothing. Save? You guessed it.</li>
-</ol>
-
-<p>The buttons were decorative. The templates had placeholder values that couldn’t resolve. And running the same workflow twice was a guaranteed crash because the first run’s test data polluted the second run.</p>
-
-<p>This is the kind of thing that separates a proof of concept from a tool. And I had a proof of concept.</p>
-
-<h2 id="the-fix-everything">The Fix: Everything</h2>
-
-<p>Instead of patching individual bugs, I decided to rebuild the entire user experience in one session. Here’s what that looked like.</p>
-
-<h3 id="cross-step-references-the-non-obvious-problem">Cross-Step References (The Non-Obvious Problem)</h3>
-
-<p>This was the most interesting engineering challenge. In a real provisioning workflow, steps depend on each other:</p>
-
-<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Step 1: Create Matrix42 Ticket     → returns ticket_id
-Step 5: Create Fudo PAM User       → returns user_id
-Step 6: Add User to Fudo Group     → needs Step 5's user_id
-Step 8: Close Ticket               → needs Step 1's ticket_id
-</code></pre></div></div>
-
-<p>In production PowerShell, you’d write <code class="language-plaintext highlighter-rouge">$step5Result.id</code>. But in the PAMlab runner, the script is parsed into API calls and executed sequentially. There’s no PowerShell runtime — just a JavaScript loop calling <code class="language-plaintext highlighter-rouge">fetch()</code>.</p>
-
-<p>The solution was a step resolver that sits between the parser and the executor:</p>
-
-<div class="language-typescript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// After each step, extract IDs from the response</span>
-<span class="nx">stepResults</span><span class="p">[</span><span class="nx">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="nx">extractIds</span><span class="p">(</span><span class="nx">res</span><span class="p">.</span><span class="nx">data</span><span class="p">);</span>
-
-<span class="c1">// Before executing the next step, resolve references</span>
-<span class="kd">const</span> <span class="nx">resolvedCall</span> <span class="o">=</span> <span class="nx">resolveStepReferences</span><span class="p">(</span><span class="nx">calls</span><span class="p">[</span><span class="nx">i</span><span class="p">],</span> <span class="nx">stepResults</span><span class="p">);</span>
-</code></pre></div></div>
-
-<p>The resolver understands different response formats: Fudo returns <code class="language-plaintext highlighter-rouge">{ id: "..." }</code>, Matrix42 returns <code class="language-plaintext highlighter-rouge">{ ID: "..." }</code>, ServiceNow wraps everything in <code class="language-plaintext highlighter-rouge">{ result: { sys_id: "..." } }</code>, and Jira uses <code class="language-plaintext highlighter-rouge">{ key: "ITSM-12" }</code>. One function, five different ID extraction patterns.</p>
-
-<p>It’s the kind of plumbing that nobody notices when it works, but breaks everything when it doesn’t.</p>
-
-<h3 id="the-test-sandbox">The Test Sandbox</h3>
-
-<p>The second big problem: running templates more than once. The Onboarding template creates “Sarah Connor” — run it twice and the AD mock returns 409 because Sarah already exists.</p>
-
-<p>The fix was a test runner that generates random identities:</p>
-
-<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Template says: s.connor / Sarah Connor
-Test run uses: test-a3f8b / Test User A3F8B
-</code></pre></div></div>
-
-<p>It replaces every known demo username in the generated script with a random identifier, runs it, and then offers a “Cleanup” button that deletes everything the test created. AD users, Fudo users, group memberships, tickets — all tracked during execution and reversible after.</p>
-
-<p>Combined with a “Reset Mock Data” button that reloads all seed data across all 7 APIs, you can now iterate on workflows indefinitely without accumulating garbage state.</p>
-
-<h3 id="stable-uuids-the-subtle-fix">Stable UUIDs (The Subtle Fix)</h3>
-
-<p>Here’s a fun one. The Fudo mock used <code class="language-plaintext highlighter-rouge">uuidv4()</code> to generate IDs for all seed data — users, groups, safes, servers. Every time the API restarted, every ID changed.</p>
-
-<p>This meant the workflow templates couldn’t reference Fudo groups or safes by ID, because the IDs were different every time. I replaced all seed IDs with deterministic UUIDs:</p>
-
-<div class="language-javascript highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1">// Before: random every restart</span>
-<span class="p">{</span> <span class="nl">id</span><span class="p">:</span> <span class="nx">uuidv4</span><span class="p">(),</span> <span class="nx">name</span><span class="p">:</span> <span class="dl">'</span><span class="s1">RDP-Server-Admins</span><span class="dl">'</span> <span class="p">}</span>
-
-<span class="c1">// After: stable forever</span>
-<span class="p">{</span> <span class="na">id</span><span class="p">:</span> <span class="dl">'</span><span class="s1">70000000-0000-0000-0000-000000000001</span><span class="dl">'</span><span class="p">,</span> <span class="na">name</span><span class="p">:</span> <span class="dl">'</span><span class="s1">RDP-Server-Admins</span><span class="dl">'</span> <span class="p">}</span>
-</code></pre></div></div>
-
-<p>Simple change, huge impact. Now templates can hard-reference <code class="language-plaintext highlighter-rouge">70000000-0000-0000-0000-000000000001</code> and it’ll always be the RDP-Server-Admins group.</p>
-
-<h3 id="five-real-templates">Five Real Templates</h3>
-
-<p>With stable IDs and cross-step resolution, I could finally build templates that actually <em>work</em>:</p>
-
-<table>
-  <thead>
-    <tr>
-      <th>Template</th>
-      <th>Steps</th>
-      <th>Systems</th>
-      <th>What Happens</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Employee Onboarding</td>
-      <td>8</td>
-      <td>Matrix42 → AD → Fudo</td>
-      <td>Ticket → User → Groups → PAM → Policy → Close</td>
-    </tr>
-    <tr>
-      <td>Temp Server Access</td>
-      <td>4</td>
-      <td>Matrix42 → AD → Fudo</td>
-      <td>Ticket → Group → Time-Limited Policy → Close</td>
-    </tr>
-    <tr>
-      <td>Offboarding</td>
-      <td>5</td>
-      <td>AD → Fudo → ServiceNow</td>
-      <td>Remove → Block → Disable → Incident</td>
-    </tr>
-    <tr>
-      <td>Emergency Revoke</td>
-      <td>5</td>
-      <td>Fudo → AD → ServiceNow</td>
-      <td>🚨 Block → Disable → Remove → Security Incident</td>
-    </tr>
-    <tr>
-      <td>Project Access</td>
-      <td>4</td>
-      <td>AD → Fudo → Jira</td>
-      <td>Group → Web Policy → DB Policy → Jira Issue</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>All five templates verified end-to-end: <strong>26 API calls, 26 successful responses.</strong> You can load any of them, hit Run, and watch the entire flow execute with live status updates in the inline results panel.</p>
-
-<h3 id="the-access-policy-model">The Access Policy Model</h3>
-
-<p>While building templates, I realized the Fudo mock was missing a critical concept: <strong>Access Policies</strong>. In real Fudo, the access chain is:</p>
-
-<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>AD Group (GRP-RDP-Admins)
-  → linked via ad_group_dn to
-Fudo Group (RDP-Server-Admins)
-  → Access Policy binds to
-Fudo Safe (IT-Administration)
-  → contains
-Servers (DC01, DB-PROD, FileServer01) + Accounts
-  → accessed via
-Listener (RDP / SSH)
-</code></pre></div></div>
-
-<p>A user in the group can access all servers in the safe through the listener. I implemented the full model:</p>
-
-<ul>
-  <li><code class="language-plaintext highlighter-rouge">POST /api/v2/access-policies</code> — create policies with group, safe, listener, time restrictions, and approval requirements</li>
-  <li><code class="language-plaintext highlighter-rouge">GET /api/v2/access-policies/check/:user_id/:safe_id</code> — check if a user has access to a specific safe</li>
-  <li>Seed data with three pre-configured policies</li>
-</ul>
-
-<p>This is the kind of domain modeling that makes mock APIs actually useful for testing — not just “does the API respond” but “does the business logic flow make sense.”</p>
-
-<h3 id="fudo-mock-expansion">Fudo Mock Expansion</h3>
-
-<p>While at it, I expanded the infrastructure:</p>
-
-<ul>
-  <li><strong>6 servers</strong> (was 3): DC01, DB-PROD, APP-ERP, FileServer01, Web-PROD, Citrix01</li>
-  <li><strong>4 safes</strong> (was 2): IT-Administration, Application-Access, File-Server-Access, Web-Server-Deployment</li>
-  <li><strong>6 accounts</strong>: One per server with realistic names</li>
-  <li>All servers in the Production pool</li>
-</ul>
-
-<h3 id="flow-visualization">Flow Visualization</h3>
-
-<p>The workflow builder now shows your steps as a visual flow diagram:</p>
-
-<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>[Matrix42 🎫]──→──[AD 🏢]──→──[AD 🏢]──→──[Fudo 🔐]──→──[Fudo 🔐]──→──[Matrix42 🎫]
- Create Ticket    Create User   Add Group   Create User   Create Policy   Close Ticket
-     ✅              ✅            ✅           ⏳            ⏸              ⏸
-</code></pre></div></div>
-
-<p>Each node is colored by system (blue=AD, green=Fudo, purple=Matrix42, orange=ServiceNow), shows the step label, and has a live status indicator. When you run the workflow, nodes light up one by one.</p>
-
-<h3 id="production-export">Production Export</h3>
-
-<p>Mock scripts are useless if you can’t deploy them. PAMlab Studio now has a production config system where you configure real system URLs and auth methods:</p>
-
-<table>
-  <thead>
-    <tr>
-      <th>System</th>
-      <th>Auth Method</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Fudo PAM</td>
-      <td>API Token</td>
-    </tr>
-    <tr>
-      <td>Matrix42</td>
-      <td>API Key</td>
-    </tr>
-    <tr>
-      <td>Active Directory</td>
-      <td>LDAP Bind</td>
-    </tr>
-    <tr>
-      <td>ServiceNow</td>
-      <td>OAuth2 (Client ID/Secret)</td>
-    </tr>
-    <tr>
-      <td>Jira SM</td>
-      <td>API Token</td>
-    </tr>
-    <tr>
-      <td>BMC Remedy</td>
-      <td>Basic Auth</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>Hit “🏭 Export for Production” and the script is regenerated with proper auth blocks. Same workflow logic, different endpoints and credentials. The config can be exported/imported as JSON (with passwords masked).</p>
-
-<h3 id="the-welcome-screen">The Welcome Screen</h3>
-
-<p>New users no longer land on a dashboard with green dots and no context. There’s now a welcome screen with:</p>
-
-<ul>
-  <li>Feature overview (Build → Test → Ship)</li>
-  <li>“Start with a Demo” button that loads the Onboarding template</li>
-  <li>“Build from Scratch” option</li>
-</ul>
-
-<p>It’s skippable and only shows once (localStorage flag). Small thing, but it’s the difference between “what am I looking at” and “oh, I should click this.”</p>
-
-<h3 id="everything-else">Everything Else</h3>
-
-<ul>
-  <li><strong>Run History</strong>: All executions saved in localStorage, viewable as a table with expandable details</li>
-  <li><strong>Live Dashboard Stats</strong>: Users, servers, groups, sessions, pending requests — fetched from Fudo API in real time</li>
-  <li><strong>Quick Actions</strong>: One-click cards for common demos (Onboarding, Emergency Revoke)</li>
-  <li><strong>Keyboard Shortcuts</strong>: Ctrl+Enter (Run), Ctrl+S (Save), Ctrl+E (Export)</li>
-  <li><strong>Settings Redesign</strong>: Three tabs — Mock APIs, Production Config, Preferences</li>
-  <li><strong>Mock Data Reset</strong>: POST /reset on all APIs to reload seed data</li>
-</ul>
-
-<h2 id="interactive-demo">Interactive Demo</h2>
-
-<p>Want to see it in action without cloning the repo? Here’s an interactive walkthrough:</p>
-
-<div style="position: relative; width: 100%; max-width: 960px; margin: 30px auto;">
-<iframe id="pamlab-demo" src="/assets/demos/pamlab-studio-v2-demo.html" style="width: 100%; height: 640px; border: 2px solid #333; border-radius: 12px; background: #0a0a0f;" allowfullscreen=""></iframe>
-</div>
-
-<p style="text-align: center; margin-top: -15px;">
-<em>Use arrow keys or click the navigation dots. <a href="/assets/demos/pamlab-studio-v2-demo.html" target="_blank">Open fullscreen ↗</a></em>
-</p>
-
-<h2 id="the-numbers">The Numbers</h2>
-
-<p>Over the course of one (long) day:</p>
-
-<ul>
-  <li><strong>1,400+ lines</strong> of new TypeScript/React code</li>
-  <li><strong>19 files</strong> changed across frontend and all 7 mock APIs</li>
-  <li><strong>6 new components</strong>: Welcome, FlowDiagram, RunHistory, testRunner, stepResolver, productionConfig</li>
-  <li><strong>5 workflow templates</strong> verified end-to-end (26 API calls each)</li>
-  <li><strong>0 production systems</strong> were harmed in the making of this update</li>
-</ul>
-
-<h2 id="what-i-learned">What I Learned</h2>
-
-<p>Building developer tools is different from building user-facing products. The audience is smaller but way more demanding. They’ll find every edge case in the first five minutes because that’s literally what they do for a living.</p>
-
-<p>The biggest lesson: <strong>demo data matters more than features.</strong> The test sandbox and mock data reset took maybe 20% of the development time but solved 80% of the usability problems. Nobody cares about your flow visualization if they can’t run the same template twice.</p>
-
-<p>The second lesson: <strong>cross-system reference resolution is the hard part of workflow automation.</strong> Not the individual API calls — those are straightforward. It’s the <code class="language-plaintext highlighter-rouge">$step5Result.id</code> problem. Every orchestration tool eventually has to solve this, and most do it poorly.</p>
-
-<h2 id="try-it">Try It</h2>
-
-<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>git clone https://github.com/BenediktSchackenberg/PAMlab.git
-<span class="nb">cd </span>PAMlab
-docker-compose up
-<span class="c"># Open http://localhost:3000</span>
-</code></pre></div></div>
-
-<p>Load a template. Hit Run. Watch 8 API calls cascade across three different systems. Then hit “🧪 Test Run” and do it again with random data. Then export the script, change the URLs, and run it against your real environment.</p>
-
-<p>That’s the whole point: <strong>build once, test safely, deploy anywhere.</strong></p>
-
-<p><a href="https://github.com/BenediktSchackenberg/PAMlab">GitHub</a> — Apache 2.0, contributions welcome.</p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="pamlab" /><category term="pam" /><category term="fudo" /><category term="workflow-automation" /><category term="devtools" /><category term="react" /><category term="typescript" /><category term="security" /><category term="active-directory" /><category term="servicenow" /><category term="jira" /><summary type="html"><![CDATA[Two days ago I released PAMlab — a sandbox with mock APIs for building PAM integration scripts. Three APIs, some PowerShell templates, a basic web UI. Cool, but kind of bare bones.]]></summary></entry></feed>
+<p><em>Previous posts: <a href="/2026/03/26/pamlab-dev-sandbox.html">Introducing PAMlab</a> · <a href="/2026/03/28/pamlab-studio-v2.html">PAMlab Studio V2</a></em></p>]]></content><author><name>Benedikt Schackenberg</name></author><category term="pamlab" /><category term="pam" /><category term="fudo-pam" /><category term="active-directory" /><category term="matrix42-automation" /><category term="matrix42-esm" /><category term="servicenow" /><category term="jira-service-management" /><category term="bmc-remedy" /><category term="security-automation" /><category term="itsm-integration" /><category term="access-management" /><category term="privileged-access-management" /><category term="webhook-automation" /><category term="pipeline-engine" /><category term="devops" /><category term="open-source" /><summary type="html"><![CDATA[You know that moment when your test suite is green, your README looks great, and then someone actually uses your project and finds that the login endpoint accepts literally any password?]]></summary></entry></feed>

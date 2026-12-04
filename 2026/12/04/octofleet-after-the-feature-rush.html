@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Octofleet after the feature rush — Benedikt Schackenberg</title>
+  <meta name="description" content="What changed since the first public release, what v0.9.4 gets right, and what still needs work">
+  <link rel="canonical" href="https://schackenberg.com/2026/12/04/octofleet-after-the-feature-rush.html">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e0e0e0;
+      background: #0d1117;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    a { color: #58a6ff; text-decoration: none; transition: color 0.2s ease; }
+    a:hover { color: #79b8ff; }
+
+    /* === SPLIT LAYOUT === */
+    .site-wrap { display: flex; min-height: 100vh; }
+
+    main {
+      width: 55%;
+      padding: 5rem 5% 3rem;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    aside.profile-aside {
+      width: 45%;
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      background-image: url('/assets/images/benedikt.jpg');
+      background-size: cover;
+      background-position: center top;
+    }
+
+    aside.profile-aside::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to right, #0d1117 0%, transparent 15%);
+    }
+
+    /* === NAVIGATION === */
+    nav.top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 1.2rem 2.5rem;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2rem;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.95) 0%, rgba(13,17,23,0.7) 70%, transparent 100%);
+    }
+
+    nav.top-nav a {
+      color: #c9d1d9;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+
+    nav.top-nav a:hover { color: #fff; }
+    nav.top-nav a.active { color: #58a6ff; }
+
+    /* === PAGE HEADER === */
+    .page-header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .page-header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #f0f6fc;
+      line-height: 1.2;
+      margin-bottom: 0.4rem;
+    }
+
+    .page-header .subtitle {
+      font-size: 1rem;
+      color: #8b949e;
+      font-weight: 300;
+    }
+
+    .page-header .meta {
+      font-size: 0.82rem;
+      color: #6e7681;
+      margin-top: 0.6rem;
+    }
+
+    .page-header .meta .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 0.12rem 0.5rem;
+      border-radius: 99px;
+      background: rgba(88, 166, 255, 0.1);
+      color: #58a6ff;
+      font-weight: 500;
+      margin-right: 0.3rem;
+    }
+
+    /* === CONTENT === */
+    .content {
+      max-width: 680px;
+      font-size: 1rem;
+      color: #c9d1d9;
+    }
+
+    .content h1 { font-size: 1.8rem; font-weight: 700; color: #f0f6fc; margin: 2rem 0 0.75rem; }
+    .content h2 { font-size: 1.5rem; font-weight: 600; color: #f0f6fc; margin: 1.8rem 0 0.6rem; border-bottom: 1px solid #21262d; padding-bottom: 0.4rem; }
+    .content h3 { font-size: 1.2rem; font-weight: 600; color: #e6edf3; margin: 1.5rem 0 0.5rem; }
+    .content h4 { font-size: 1.05rem; font-weight: 600; color: #e6edf3; margin: 1.2rem 0 0.4rem; }
+
+    .content p { margin-bottom: 1rem; }
+    .content ul, .content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+    .content li { margin-bottom: 0.3rem; }
+
+    .content img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #21262d;
+      margin: 1rem 0;
+    }
+
+    .content blockquote {
+      border-left: 3px solid #58a6ff;
+      padding: 0.5rem 1rem;
+      margin: 1rem 0;
+      background: rgba(88, 166, 255, 0.03);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+    }
+
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+
+    .content table th {
+      background: #161b22;
+      color: #e6edf3;
+      font-weight: 600;
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      border-bottom: 2px solid #30363d;
+    }
+
+    .content table td {
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid #21262d;
+    }
+
+    .content table tr:hover { background: rgba(88, 166, 255, 0.02); }
+
+    .content code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      padding: 0.15rem 0.4rem;
+      background: #161b22;
+      border-radius: 4px;
+      color: #e6edf3;
+    }
+
+    .content pre {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    .content pre code {
+      padding: 0;
+      background: none;
+      border-radius: 0;
+    }
+
+    .content hr {
+      border: none;
+      border-top: 1px solid #21262d;
+      margin: 2rem 0;
+    }
+
+    .content strong { color: #e6edf3; }
+
+    /* === BADGES (from old posts) === */
+    .content img[src*="shields.io"] {
+      border: none;
+      display: inline;
+      margin: 0.2rem 0.1rem;
+      border-radius: 4px;
+    }
+
+    /* === FOOTER === */
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #21262d;
+      font-size: 0.82rem;
+      color: #484f58;
+    }
+
+    .page-footer a { color: #6e7681; }
+    .page-footer a:hover { color: #8b949e; }
+
+    /* === BACK LINK === */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 1.5rem;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: #58a6ff; }
+
+    /* === MOBILE === */
+    @media (max-width: 768px) {
+      .site-wrap { flex-direction: column; }
+      main { width: 100%; padding: 4.5rem 5% 2rem; }
+      aside.profile-aside { display: none; }
+      nav.top-nav {
+        background: rgba(13,17,23,0.97);
+        padding: 0.8rem 1rem;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav.top-nav a { font-size: 0.75rem; }
+      .page-header h1 { font-size: 1.6rem; }
+    }
+  </style>
+  
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="/" >Home</a>
+    <a href="/about" >About</a>
+    <a href="/projects" >Projects</a>
+    <a href="/blog" >Blog</a>
+    <a href="/tags" >Tags</a>
+    <a href="https://github.com/BenediktSchackenberg">GitHub</a>
+  </nav>
+
+  <div class="site-wrap">
+    <main>
+      <a href="/blog" class="back-link"><i class="fas fa-arrow-left"></i> Back to Blog</a>
+
+<div class="page-header">
+  <h1>Octofleet after the feature rush</h1>
+  <p class="subtitle">What changed since the first public release, what v0.9.4 gets right, and what still needs work</p>
+  <div class="meta">
+    <time>December 04, 2026</time>
+     &middot; Benedikt Schackenberg
+    
+      <br>
+      <span class="tag">octofleet</span><span class="tag">open-source</span><span class="tag">endpoint-management</span><span class="tag">windows</span><span class="tag">linux</span><span class="tag">devops</span>
+    
+  </div>
+</div>
+
+<div class="content">
+  <p>I last wrote about Octofleet here in March. Back then I was mostly counting what we had built: inventory, jobs, patching, a query engine, security pages, PXE provisioning. It was exciting, and the feature list kept getting longer.</p>
+
+<p>The months since have been more instructive. Put an agent on a real Windows server and you find out what “runs in the background” costs. Let an update list sit for a few hours and you find out whether “install this KB” means anything after Windows has changed its mind. Put 10,000 nodes in a test database and you learn which queries were only fast because your development database was empty.</p>
+
+<p>Octofleet is now at <a href="https://github.com/BenediktSchackenberg/octofleet/releases/tag/v0.9.4">v0.9.4</a>. Here is where the work went.</p>
+
+<p><img src="/assets/img/octofleet-banner.png" alt="Octofleet banner" /></p>
+
+<h2 id="the-platform-got-wider-then-the-edges-got-sharper">The platform got wider, then the edges got sharper</h2>
+
+<p>The first half of the year gave Octofleet its main workflows: Windows and Linux inventory, remote jobs, patch deployments, vulnerability tracking, configuration baselines, content lifecycle, reporting and the first provisioning flows. In September, provisioning settings moved out of hard-coded addresses and paths. A site can now save its own PXE, API, DNS and storage settings and export the configuration its containers and boot media need. That was groundwork, not a claim that every network and hypervisor is already a one-click install.</p>
+
+<p>The work after that was less photogenic and more valuable. We fixed pages that looked complete but sent the wrong HTTP method, database tables that existed in a migration file but were never created on a fresh install, and a Windows MSI that failed with error 1603 on a clean Windows 11 machine because its custom action asked for .NET 3.5. Those are the bugs that decide whether someone can actually use a feature.</p>
+
+<h2 id="a-windows-agent-should-know-when-to-be-quiet">A Windows agent should know when to be quiet</h2>
+
+<p>An agent that makes a server busy while nobody is looking is doing its job badly. On two Windows Server 2025 machines, the old combination of agent polling, EventLog reads and WMI activity took roughly 13–14% of a four-core machine during a ten-minute measurement.</p>
+
+<p>The agent now long-polls for work. Full-rate live data is collected while someone has the live view open; otherwise it sends a smaller set of performance data at a slower interval. New Windows event log entries arrive through subscriptions instead of repeated full reads. The same two-machine test measured roughly 0.3–0.5% for those components after the change. That is a specific lab measurement, not a promise for every machine, but it changed what I expect from the agent.</p>
+
+<p>We also gave its logs proper homes: separate component logs for inventory, jobs, updates, security and remote tools, with warnings and errors visible in the main agent log. When a node behaves strangely, I want to know which part did it without reading one enormous file.</p>
+
+<h2 id="updates-now-explain-what-happened">Updates now explain what happened</h2>
+
+<p>Windows Update does not always hand you a neat KB number. Some updates have only an update ID. Driver classifications are localised. An update that was available at 15:29 may be installed, replaced or no longer offered by 18:26.</p>
+
+<p>Octofleet used to lose some of those updates and could fail a whole installation job with “none of the requested KBs found.” The agent and server now keep the update identity and title, classify drivers without depending on an English category name, search again before installing a stale list, and report an outcome for each requested update: installed, already installed, replaced, no longer offered or failed. The node page shows those outcomes instead of leaving you to infer them from a job status.</p>
+
+<p>We have also been testing against a 10,000-node database. That is test data, not a claim about a production fleet. It exposed expensive fleet update and vulnerability queries, so we changed how the server finds the newest job, reads package findings and updates shared vulnerability counts. The result is a much more useful performance baseline for the next round of work.</p>
+
+<h2 id="security-and-remote-access-met-real-machines">Security and remote access met real machines</h2>
+
+<p>Windows LAPS status is now more than a green label saying a policy exists. Octofleet shows the managed account, whether it is enabled, where the policy came from and recent LAPS errors. Role changes revoke affected sessions instead of waiting for an old token to expire. The security pages have been moving to the same layout and language system as the rest of the console.</p>
+
+<p>Remote screen and shell needed a similar reality check. A session could end on the server while the browser kept waiting, or leave its last frame on screen after it was gone. Some cleanup tasks did not run at all because FastAPI’s application lifespan bypassed older startup handlers. The latest changes wire those tasks into the lifespan, tell the browser why a session closed, and make the Windows screen helper more careful about the user’s desktop session and pipe shutdown.</p>
+
+<p>These fixes came from close review and testing on actual Windows machines. <a href="https://github.com/sabieler">sabieler</a> contributed 19 pull requests that went into v0.9.4 through <a href="https://github.com/BenediktSchackenberg/octofleet/pull/442">#442</a> and <a href="https://github.com/BenediktSchackenberg/octofleet/pull/451">#451</a>. Having someone else find the awkward paths through an installer or a remote session has been good for the project.</p>
+
+<h2 id="shipping-is-part-of-the-product">Shipping is part of the product</h2>
+
+<p>The Windows agent now has a ZIP containing signed executables for script installations and a signed MSI for GPO, Intune and ConfigMgr. The MSI owns its upgrades; script-installed agents can take updates from the Octofleet server, with GitHub as a fallback. Linux has an installer and a server-first update path, but native <code class="language-plaintext highlighter-rouge">.deb</code> and <code class="language-plaintext highlighter-rouge">.rpm</code> packages are still on the list.</p>
+
+<p>For v0.9.4 I built the Windows service, screen helper, MSI and server images locally, signed the Windows files with my Certum certificate, and checked their timestamps and SHA-256 digests before publishing. The integration was tested with 829 backend unit tests and 733 API tests. GitHub Actions currently fails before its jobs start because of a billing restriction, so I am not calling these artifacts CI-built. The <a href="https://github.com/BenediktSchackenberg/octofleet/releases/tag/v0.9.4">release</a> includes the packages, checksums and build details.</p>
+
+<h2 id="where-we-stand">Where we stand</h2>
+
+<p>Octofleet is a self-hosted Windows and Linux management platform with real inventory, updates, jobs, security views, remote tools and provisioning workflows. It is also pre-1.0 software. A fresh-machine MSI installation and physical PXE deployment were not repeated as part of the v0.9.4 release build. Multi-site provisioning and some enterprise workflows are still open. I would rather say that plainly than call a long feature list “finished.”</p>
+
+<p>The next work I want to see is practical:</p>
+
+<ol>
+  <li><strong>Get automated checks running again and keep testing on real machines.</strong> Local builds have been a useful fallback. They should not be the only release path.</li>
+  <li><strong>Finish the agent packaging story.</strong> The <a href="https://github.com/BenediktSchackenberg/octofleet/issues/332">package proposal</a> still needs Linux packages; <a href="https://github.com/BenediktSchackenberg/octofleet/issues/333">Linux remediation</a> needs approval and exact-version apt/dnf installs tested end to end.</li>
+  <li><strong>Close the provisioning gaps.</strong> The <a href="https://github.com/BenediktSchackenberg/octofleet/issues/65">PXE epic</a>, <a href="https://github.com/BenediktSchackenberg/octofleet/issues/73">driver bundles</a> and <a href="https://github.com/BenediktSchackenberg/octofleet/issues/107">smart proxy</a> are separate pieces of making deployment work across more than one lab network.</li>
+  <li><strong>Keep the interface honest.</strong> More pages need consistent language, clear empty states and errors that tell an operator what to do next.</li>
+</ol>
+
+<p>There are no dates attached to that list. The order will keep changing as people try Octofleet and report where it hurts.</p>
+
+<p>If you are running it, I would like to hear what breaks first in your environment. Start with the <a href="https://github.com/BenediktSchackenberg/octofleet">README</a>, grab the <a href="https://github.com/BenediktSchackenberg/octofleet/releases/latest">latest release</a>, and file a specific <a href="https://github.com/BenediktSchackenberg/octofleet/issues">issue</a> when something does not behave as the docs say. Those reports have done more for Octofleet than another row of feature badges ever could.</p>
+
+</div>
+
+
+      <div class="page-footer">
+        &copy; 2026 Benedikt Schackenberg &middot;
+        <a href="https://github.com/BenediktSchackenberg">GitHub</a> &middot;
+        <a href="https://linkedin.com/in/benedikt-schackenberg-b7422338b">LinkedIn</a> &middot;
+        <a href="mailto:benedikt@schackenberg.com">Email</a>
+      </div>
+    </main>
+
+    <aside class="profile-aside"></aside>
+  </div>
+
+</body>
+</html>
