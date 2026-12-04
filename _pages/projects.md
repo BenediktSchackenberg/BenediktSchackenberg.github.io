@@ -29,7 +29,7 @@ A self-hosted solution for managing Windows and Linux fleets. No cloud subscript
 - 🔔 **Alerting** — Discord notifications when things go wrong
 - 🛡️ **Compliance** — Track Firewall, BitLocker, Antivirus status
 
-[View on GitHub →](https://github.com/BenediktSchackenberg/octofleet) · [Read the announcement →](/2026/02/16/introducing-octofleet.html)
+[View on GitHub →](https://github.com/BenediktSchackenberg/octofleet) · [Latest update: v0.9.4 →](/2026/12/04/octofleet-after-the-feature-rush.html) · [Read the announcement →](/2026/02/16/introducing-octofleet.html)
 
 </div>
 
